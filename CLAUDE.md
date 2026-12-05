@@ -15,7 +15,7 @@
 
 ## أوامر (من `mobile/app`)
 ```bash
-export PATH=/home/user/flutter/bin:$PATH   # إن لم يكن Flutter في PATH
+# Flutter يثبّته سكربت إعداد البيئة في /opt/flutter (الإصدار في .github/workflows/mobile.yml)
 flutter pub get
 dart run build_runner build                # بعد تعديل جداول drift (الملف المولّد يُرفع)
 flutter analyze && flutter test
