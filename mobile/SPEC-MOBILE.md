@@ -9,10 +9,10 @@
 
 | المهارة | متى |
 |---|---|
-| **Superpowers** (`brainstorming`، `writing-plans`، `test-driven-development`، `verification-before-completion`، `requesting-code-review`) | في كل مرحلة: خطة مكتوبة ← اختبارات أولاً ← تحقق قبل إعلان الانتهاء |
+| **Ponytail** (`ponytail`، `ponytail-review`، `ponytail-audit`، `ponytail-debt`) — في المستودع `.claude/skills/` | في كل مرحلة: أصغر تغيير كامل يحل المهمة، بلا تعقيد أو ميزات لم تُطلب، واختبار لكل منطق غير بسيط (المال، المحلّل، Excel، الأمان) |
 | **code-review** | في آخر كل جلسة، على فرع الجلسة قبل الدمج |
-| **claude-code-setup** | مرة واحدة في جلسة الأساس (hooks، أوامر، إعدادات) |
-| **frontend-design** + **UI/UX Pro Max** | جلسة التصميم وكل عمل على الواجهة |
+| **claude-code-setup** (يُفعَّل من متجر الإضافات) | مرة واحدة في جلسة الأساس (hooks، أوامر، إعدادات) |
+| **frontend-design** + **UI/UX Pro Max** (`ui-ux-pro-max` في `.claude/skills/`، مع `--stack flutter` و`--rtl`) | جلسة التصميم وكل عمل على الواجهة |
 | **security-review** | جلسة الأمان، وقبل أي إصدار |
 
 **الجلسات** (كل جلسة على فرع خاص بها، تنتهي بـ code-review، وتُحدِّث القسم 13 «سجل الجلسات»):
@@ -294,7 +294,7 @@ abstract class UpdateService {        // جلسة 5
 
 | التاريخ | الجلسة | الفرع | ما أُنجز | ما بقي / قرارات جديدة |
 |---|---|---|---|---|
-| 2026-12-05 | التخطيط | `ccr-fb25fb51-6bbg5h` | هذا الملف: القرارات، أعمدة الـ Ledger من ملف صاحب المشروع (PDF)، نظام التصميم من الصورة، خطة الجلسات | تنتظر: ملف `.xlsx` الأصلي (جلسة 4)، تأكيد مهارة «بونيتيل» = Superpowers؟، إضافة UI/UX Pro Max للمستودع |
+| 2026-12-05 | التخطيط | `ccr-fb25fb51-6bbg5h` | هذا الملف: القرارات، أعمدة الـ Ledger من ملف صاحب المشروع (PDF)، نظام التصميم من الصورة، خطة الجلسات | تنتظر: ملف `.xlsx` الأصلي (جلسة 4). أُضيفت مهارات Ponytail وUI/UX Pro Max إلى `.claude/skills/` |
 
 ---
 
