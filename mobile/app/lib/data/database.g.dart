@@ -1743,6 +1743,17 @@ class $TransactionsTable extends Transactions
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _relatedTxnIdMeta = const VerificationMeta(
+    'relatedTxnId',
+  );
+  @override
+  late final GeneratedColumn<String> relatedTxnId = GeneratedColumn<String>(
+    'related_txn_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _customerIdMeta = const VerificationMeta(
     'customerId',
   );
@@ -1789,6 +1800,7 @@ class $TransactionsTable extends Transactions
     netMinor,
     netUsdMinor,
     receivedAt,
+    relatedTxnId,
     customerId,
     rawEmailId,
   ];
@@ -1931,6 +1943,15 @@ class $TransactionsTable extends Transactions
     } else if (isInserting) {
       context.missing(_receivedAtMeta);
     }
+    if (data.containsKey('related_txn_id')) {
+      context.handle(
+        _relatedTxnIdMeta,
+        relatedTxnId.isAcceptableOrUnknown(
+          data['related_txn_id']!,
+          _relatedTxnIdMeta,
+        ),
+      );
+    }
     if (data.containsKey('customer_id')) {
       context.handle(
         _customerIdMeta,
@@ -2019,6 +2040,10 @@ class $TransactionsTable extends Transactions
         DriftSqlType.string,
         data['${effectivePrefix}received_at'],
       )!,
+      relatedTxnId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}related_txn_id'],
+      ),
       customerId: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}customer_id'],
@@ -2065,6 +2090,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
   /// Net in USD for ILS/EUR sheets (column E "USD Amount"); equals netMinor for USD.
   final int? netUsdMinor;
   final String receivedAt;
+
+  /// For refund/reversal emails: the original transfer's PayPal id.
+  final String? relatedTxnId;
   final int? customerId;
   final int? rawEmailId;
   const Transaction({
@@ -2084,6 +2112,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     this.netMinor,
     this.netUsdMinor,
     required this.receivedAt,
+    this.relatedTxnId,
     this.customerId,
     this.rawEmailId,
   });
@@ -2120,6 +2149,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       map['net_usd_minor'] = Variable<int>(netUsdMinor);
     }
     map['received_at'] = Variable<String>(receivedAt);
+    if (!nullToAbsent || relatedTxnId != null) {
+      map['related_txn_id'] = Variable<String>(relatedTxnId);
+    }
     if (!nullToAbsent || customerId != null) {
       map['customer_id'] = Variable<int>(customerId);
     }
@@ -2159,6 +2191,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ? const Value.absent()
           : Value(netUsdMinor),
       receivedAt: Value(receivedAt),
+      relatedTxnId: relatedTxnId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(relatedTxnId),
       customerId: customerId == null && nullToAbsent
           ? const Value.absent()
           : Value(customerId),
@@ -2190,6 +2225,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       netMinor: serializer.fromJson<int?>(json['netMinor']),
       netUsdMinor: serializer.fromJson<int?>(json['netUsdMinor']),
       receivedAt: serializer.fromJson<String>(json['receivedAt']),
+      relatedTxnId: serializer.fromJson<String?>(json['relatedTxnId']),
       customerId: serializer.fromJson<int?>(json['customerId']),
       rawEmailId: serializer.fromJson<int?>(json['rawEmailId']),
     );
@@ -2214,6 +2250,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       'netMinor': serializer.toJson<int?>(netMinor),
       'netUsdMinor': serializer.toJson<int?>(netUsdMinor),
       'receivedAt': serializer.toJson<String>(receivedAt),
+      'relatedTxnId': serializer.toJson<String?>(relatedTxnId),
       'customerId': serializer.toJson<int?>(customerId),
       'rawEmailId': serializer.toJson<int?>(rawEmailId),
     };
@@ -2236,6 +2273,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     Value<int?> netMinor = const Value.absent(),
     Value<int?> netUsdMinor = const Value.absent(),
     String? receivedAt,
+    Value<String?> relatedTxnId = const Value.absent(),
     Value<int?> customerId = const Value.absent(),
     Value<int?> rawEmailId = const Value.absent(),
   }) => Transaction(
@@ -2259,6 +2297,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     netMinor: netMinor.present ? netMinor.value : this.netMinor,
     netUsdMinor: netUsdMinor.present ? netUsdMinor.value : this.netUsdMinor,
     receivedAt: receivedAt ?? this.receivedAt,
+    relatedTxnId: relatedTxnId.present ? relatedTxnId.value : this.relatedTxnId,
     customerId: customerId.present ? customerId.value : this.customerId,
     rawEmailId: rawEmailId.present ? rawEmailId.value : this.rawEmailId,
   );
@@ -2298,6 +2337,9 @@ class Transaction extends DataClass implements Insertable<Transaction> {
       receivedAt: data.receivedAt.present
           ? data.receivedAt.value
           : this.receivedAt,
+      relatedTxnId: data.relatedTxnId.present
+          ? data.relatedTxnId.value
+          : this.relatedTxnId,
       customerId: data.customerId.present
           ? data.customerId.value
           : this.customerId,
@@ -2326,6 +2368,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           ..write('netMinor: $netMinor, ')
           ..write('netUsdMinor: $netUsdMinor, ')
           ..write('receivedAt: $receivedAt, ')
+          ..write('relatedTxnId: $relatedTxnId, ')
           ..write('customerId: $customerId, ')
           ..write('rawEmailId: $rawEmailId')
           ..write(')'))
@@ -2350,6 +2393,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
     netMinor,
     netUsdMinor,
     receivedAt,
+    relatedTxnId,
     customerId,
     rawEmailId,
   );
@@ -2373,6 +2417,7 @@ class Transaction extends DataClass implements Insertable<Transaction> {
           other.netMinor == this.netMinor &&
           other.netUsdMinor == this.netUsdMinor &&
           other.receivedAt == this.receivedAt &&
+          other.relatedTxnId == this.relatedTxnId &&
           other.customerId == this.customerId &&
           other.rawEmailId == this.rawEmailId);
 }
@@ -2394,6 +2439,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
   final Value<int?> netMinor;
   final Value<int?> netUsdMinor;
   final Value<String> receivedAt;
+  final Value<String?> relatedTxnId;
   final Value<int?> customerId;
   final Value<int?> rawEmailId;
   const TransactionsCompanion({
@@ -2413,6 +2459,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.netMinor = const Value.absent(),
     this.netUsdMinor = const Value.absent(),
     this.receivedAt = const Value.absent(),
+    this.relatedTxnId = const Value.absent(),
     this.customerId = const Value.absent(),
     this.rawEmailId = const Value.absent(),
   });
@@ -2433,6 +2480,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     this.netMinor = const Value.absent(),
     this.netUsdMinor = const Value.absent(),
     required String receivedAt,
+    this.relatedTxnId = const Value.absent(),
     this.customerId = const Value.absent(),
     this.rawEmailId = const Value.absent(),
   }) : paypalTxnId = Value(paypalTxnId),
@@ -2460,6 +2508,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Expression<int>? netMinor,
     Expression<int>? netUsdMinor,
     Expression<String>? receivedAt,
+    Expression<String>? relatedTxnId,
     Expression<int>? customerId,
     Expression<int>? rawEmailId,
   }) {
@@ -2480,6 +2529,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       if (netMinor != null) 'net_minor': netMinor,
       if (netUsdMinor != null) 'net_usd_minor': netUsdMinor,
       if (receivedAt != null) 'received_at': receivedAt,
+      if (relatedTxnId != null) 'related_txn_id': relatedTxnId,
       if (customerId != null) 'customer_id': customerId,
       if (rawEmailId != null) 'raw_email_id': rawEmailId,
     });
@@ -2502,6 +2552,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     Value<int?>? netMinor,
     Value<int?>? netUsdMinor,
     Value<String>? receivedAt,
+    Value<String?>? relatedTxnId,
     Value<int?>? customerId,
     Value<int?>? rawEmailId,
   }) {
@@ -2522,6 +2573,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
       netMinor: netMinor ?? this.netMinor,
       netUsdMinor: netUsdMinor ?? this.netUsdMinor,
       receivedAt: receivedAt ?? this.receivedAt,
+      relatedTxnId: relatedTxnId ?? this.relatedTxnId,
       customerId: customerId ?? this.customerId,
       rawEmailId: rawEmailId ?? this.rawEmailId,
     );
@@ -2578,6 +2630,9 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
     if (receivedAt.present) {
       map['received_at'] = Variable<String>(receivedAt.value);
     }
+    if (relatedTxnId.present) {
+      map['related_txn_id'] = Variable<String>(relatedTxnId.value);
+    }
     if (customerId.present) {
       map['customer_id'] = Variable<int>(customerId.value);
     }
@@ -2606,6 +2661,7 @@ class TransactionsCompanion extends UpdateCompanion<Transaction> {
           ..write('netMinor: $netMinor, ')
           ..write('netUsdMinor: $netUsdMinor, ')
           ..write('receivedAt: $receivedAt, ')
+          ..write('relatedTxnId: $relatedTxnId, ')
           ..write('customerId: $customerId, ')
           ..write('rawEmailId: $rawEmailId')
           ..write(')'))
@@ -6227,6 +6283,7 @@ typedef $$TransactionsTableCreateCompanionBuilder =
       Value<int?> netMinor,
       Value<int?> netUsdMinor,
       required String receivedAt,
+      Value<String?> relatedTxnId,
       Value<int?> customerId,
       Value<int?> rawEmailId,
     });
@@ -6248,6 +6305,7 @@ typedef $$TransactionsTableUpdateCompanionBuilder =
       Value<int?> netMinor,
       Value<int?> netUsdMinor,
       Value<String> receivedAt,
+      Value<String?> relatedTxnId,
       Value<int?> customerId,
       Value<int?> rawEmailId,
     });
@@ -6377,6 +6435,11 @@ class $$TransactionsTableFilterComposer
 
   ColumnFilters<String> get receivedAt => $composableBuilder(
     column: $table.receivedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get relatedTxnId => $composableBuilder(
+    column: $table.relatedTxnId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6516,6 +6579,11 @@ class $$TransactionsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get relatedTxnId => $composableBuilder(
+    column: $table.relatedTxnId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$CustomersTableOrderingComposer get customerId {
     final $$CustomersTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -6638,6 +6706,11 @@ class $$TransactionsTableAnnotationComposer
     builder: (column) => column,
   );
 
+  GeneratedColumn<String> get relatedTxnId => $composableBuilder(
+    column: $table.relatedTxnId,
+    builder: (column) => column,
+  );
+
   $$CustomersTableAnnotationComposer get customerId {
     final $$CustomersTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -6729,6 +6802,7 @@ class $$TransactionsTableTableManager
                 Value<int?> netMinor = const Value.absent(),
                 Value<int?> netUsdMinor = const Value.absent(),
                 Value<String> receivedAt = const Value.absent(),
+                Value<String?> relatedTxnId = const Value.absent(),
                 Value<int?> customerId = const Value.absent(),
                 Value<int?> rawEmailId = const Value.absent(),
               }) => TransactionsCompanion(
@@ -6748,6 +6822,7 @@ class $$TransactionsTableTableManager
                 netMinor: netMinor,
                 netUsdMinor: netUsdMinor,
                 receivedAt: receivedAt,
+                relatedTxnId: relatedTxnId,
                 customerId: customerId,
                 rawEmailId: rawEmailId,
               ),
@@ -6769,6 +6844,7 @@ class $$TransactionsTableTableManager
                 Value<int?> netMinor = const Value.absent(),
                 Value<int?> netUsdMinor = const Value.absent(),
                 required String receivedAt,
+                Value<String?> relatedTxnId = const Value.absent(),
                 Value<int?> customerId = const Value.absent(),
                 Value<int?> rawEmailId = const Value.absent(),
               }) => TransactionsCompanion.insert(
@@ -6788,6 +6864,7 @@ class $$TransactionsTableTableManager
                 netMinor: netMinor,
                 netUsdMinor: netUsdMinor,
                 receivedAt: receivedAt,
+                relatedTxnId: relatedTxnId,
                 customerId: customerId,
                 rawEmailId: rawEmailId,
               ),

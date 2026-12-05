@@ -125,7 +125,7 @@ abstract class UpdateService {        // جلسة 5
 |---|---|
 | `mailboxes` | id، label، email، imap_host، port، folder، last_uid، uid_validity، last_pull_at (كلمة المرور في secure storage بمفتاح `ppfeez:mailbox:{id}`) |
 | `raw_emails` | id، mailbox_id، uid، message_id (فريد)، gm_msgid، from_addr، subject، received_at، status (`parsed`/`ignored`/`failed`)، reason |
-| `transactions` | id، paypal_txn_id (فريد)، type (`received`/`sent`/`refund`/`reversal`)، event_status (`completed`/`pending`/`failed`/`refunded`)، sender_name، sender_email، subject، note، currency، gross_minor، fee_minor (nullable = تحتاج رسوم)، net_minor (nullable)، received_at، customer_id (nullable)، raw_email_id |
+| `transactions` | id، paypal_txn_id (فريد)، type (`received`/`sent`/`refund`/`reversal`)، event_status (`completed`/`pending`/`failed`/`refunded`)، sender_name، sender_email، subject، note، currency، gross_minor، fee_minor (nullable = تحتاج رسوم)، net_minor (nullable)، received_at، related_txn_id (للاسترداد/العكس: رقم الحوالة الأصلية)، customer_id (nullable)، raw_email_id |
 | `customers` | id، name، phone، default_file_id (nullable)، is_active، created_at |
 | `ledger_files` | id، title، uri (SAF persistable)، display_path، customer_id (nullable)، is_default، commission_bps، currency، last_written_at، last_known_summary (JSON) |
 | `file_items` | file_id، sheet_name، item_kind (`txn`/`payment`)، item_id، row_number، seq_number (#)، sent_at — PRIMARY KEY (file_id، item_kind، item_id) |

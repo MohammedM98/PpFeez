@@ -66,6 +66,8 @@ class Transactions extends Table {
   /// Net in USD for ILS/EUR sheets (column E "USD Amount"); equals netMinor for USD.
   IntColumn get netUsdMinor => integer().nullable()();
   TextColumn get receivedAt => text()();
+  /// For refund/reversal emails: the original transfer's PayPal id.
+  TextColumn get relatedTxnId => text().nullable()();
   IntColumn get customerId => integer().nullable().references(Customers, #id)();
   IntColumn get rawEmailId => integer().nullable().references(RawEmails, #id)();
 }
