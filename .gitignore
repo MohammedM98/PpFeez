@@ -8,3 +8,15 @@ e2e/.shots-tmp/
 # backend (owned by the backend session)
 src-tauri/target/
 .shots/
+# mobile: never commit real data or keys (SPEC-MOBILE §11)
+*.xlsx
+!mobile/app/assets/templates/*.xlsx
+!mobile/app/test/fixtures/*.xlsx
+*.jks
+*.keystore
+key.properties
+*.db
+*.db-wal
+*.db-shm
+mobile/app/*.apk
+mobile/app/*.apk.sha256

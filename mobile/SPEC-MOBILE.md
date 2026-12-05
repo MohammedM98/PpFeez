@@ -198,6 +198,7 @@ H (الرصيد)  = مجموع G حتى هذا الصف للحالات: مكتم
             G406 (المتبقي) = G404 − G405 − G407 + مجموع G للرصيد المرحّل · G410 = عدد المكتملة · G411 = عدد الدفعات
 «قيد الانتظار» و«فشل» لا تدخل في أي مجموع.
 ```
+- **التقريب مثل Excel**: الملف لا يقرّب العمولة لكل صف (`F = E × M1` بكسورها)، فالإجماليات = `round(Σ E × النسبة)`. لذلك يحسب التطبيق العمولة **مرة واحدة على المجموع** (`percentOf` في `lib/core/money.dart`)، لا يجمع عمولات صفوف مقرّبة. عمولة الصف الواحد المعروضة تُقرّب لعرضها فقط.
 - التطبيق يحسب نفس الأرقام بأعداد صحيحة (سنت) **للعرض فقط** (شاشة الملف والرئيسية)، ويجب أن تطابق ما يحسبه Excel (اختبار بالملف التجريبي).
 - **نموذج `LedgerRow`**: kind (`transfer`/`payment`/`sent`/`refund`/`carry`)، sheetCurrency، date، name، grossMinor?، amountUsdMinor، status، matched، note، description، txnId?، transferKey?، senderEmail?، recipientEmail?، paypalCurrency?، messageId?، messageStatus?، method?، network?، payTxId?، wallet?، sourceKind+sourceId.
 
@@ -281,6 +282,7 @@ H (الرصيد)  = مجموع G حتى هذا الصف للحالات: مكتم
 
 - **الوسم**: `mobile-v{X.Y.Z}` (لا يتعارض مع وسوم سطح المكتب `v{X.Y.Z}`). الإصدار من `mobile/app/pubspec.yaml`، وقسم `## {X.Y.Z}` إلزامي في `mobile/CHANGELOG.md`.
 - **⚠️ قاعدة حرجة**: محدّث سطح المكتب يقرأ `releases/latest/download/latest.json`. لذلك **كل إصدار للهاتف يُنشأ بـ `make_latest: false`** (ولا يكون أحدث Release أبداً)، وإلا تتعطل تحديثات برنامج سطح المكتب.
+- **الفروع**: كل جلسة على فرعها، ثم تُدمج في فرع **`mobile`** (فرع التكامل للهاتف، مثل `desktop` لسطح المكتب). **النشر من `mobile` فقط.** `applicationId` الدائم: `com.ppfeez.ppfeez_mobile`.
 - **workflow** `.github/workflows/mobile.yml` (يعمل فقط عند تغيير `mobile/**`): `flutter analyze` ← `flutter test` ← بناء APK release موقّع ← إنشاء Release بالوسم والملاحظات من CHANGELOG، ومرفقان: `ppfeez-{X.Y.Z}.apk` و`ppfeez-{X.Y.Z}.apk.sha256`. لا نشر إن كان الوسم موجوداً أو لا يوجد قسم في CHANGELOG أو لا يوجد سر التوقيع (يُبنى APK كمرفق للتشغيل فقط).
 - **التوقيع**: keystore ثابت للأبد (أي تغيير يمنع التحديث فوق النسخة المثبّتة). الأسرار في GitHub: `ANDROID_KEYSTORE_BASE64`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS`، `ANDROID_KEY_PASSWORD`. **لا يُرفع keystore للمستودع أبداً.**
 - **في التطبيق**: عند التشغيل (إن كان هناك إنترنت والفحص مفعّل) طلب `GET /repos/MohammedM98/PpFeez/releases?per_page=20` ← أحدث إصدار وسمه `mobile-v*` وأكبر من الحالي ← نافذة بالملاحظات ← تنزيل APK ← **التحقق من SHA-256** ← نسخة احتياطية للقاعدة ← فتح مثبّت أندرويد (`REQUEST_INSTALL_PACKAGES` + FileProvider). أندرويد نفسه يرفض أي APK بتوقيع مختلف. فشل الفحص صامت.
@@ -313,9 +315,4 @@ H (الرصيد)  = مجموع G حتى هذا الصف للحالات: مكتم
 | التاريخ | الجلسة | الفرع | ما أُنجز | ما بقي / قرارات جديدة |
 |---|---|---|---|---|
 | 2026-12-05 | التخطيط | `ccr-fb25fb51-6bbg5h` | هذا الملف: القرارات، أعمدة الـ Ledger من ملف صاحب المشروع (PDF)، نظام التصميم من الصورة، خطة الجلسات | وصل ملف `.xlsx` الأصلي وحُلّل (5.1، 6). أُضيفت مهارات Ponytail وUI/UX Pro Max إلى `.claude/skills/` |
-
----
-
-## 14. خارج النطاق (النسخة الأولى)
-
-آيفون · Google Sheets / OneDrive · مزامنة بين الهاتف وبرنامج سطح المكتب · بوابة للعملاء · تحويل العملات.
+| 2026-12-05 | 1 الأساس | `ccr-fb25fb51-6bbg5h` | Flutter 3.50.2 (Dart 3.14.2) في `mobile/app` (أندرويد فقط، `material_ui`). `lib/core/money.dart` + اختبارات (مطابقة لأرقام ملف صاحب المشروع). قاعدة drift (القسم 4) + اختبارات. الواجهات: `lib/ledger/ledger.dart` (LedgerRow، LedgerWriter…)، `lib/mail/mail.dart`، `lib/update/update.dart`. تطبيق مبدئي RTL. الأمان: `allowBackup=false`، INTERNET فقط، توقيع الإصدار من أسرار CI. workflow `mobile.yml` (analyze، test، APK، Release `mobile-v*` بـ `--latest=false` من فرع `mobile`). `CLAUDE.md`، hook `dart format`، `.gitignore` للبيانات والمفاتيح. مهارة claude-code-setup في `.claude/skills/` | **صاحب المشروع**: إنشاء keystore وإضافة الأسرار الأربعة (القسم 10)، وإنشاء فرع `mobile`. الجلسات 2–5 تبدأ بالتوازي من هذا الفرع. لم يُبنَ APK محلياً (لا Android SDK هنا) — يُبنى في CI |
