@@ -112,11 +112,7 @@ Uint8List newLedgerXlsx(
 
 // ---------------------------------------------------------------- planning
 
-class _Plan {
-  _Plan(this.preview, this.overflow);
-  final SendPreview preview;
-  final LedgerException? overflow;
-}
+typedef _Plan = ({SendPreview preview, LedgerException? overflow});
 
 _Plan _plan(_Book book, List<LedgerRow> rows) {
   final inFile = {for (final s in book.sheets) ...s.txnIds};
@@ -147,9 +143,13 @@ _Plan _plan(_Book book, List<LedgerRow> rows) {
       rejected[r] = msg;
     }
   }
-  return _Plan(
-    SendPreview(toAdd: toAdd, alreadyInFile: already, rejected: rejected),
-    overflow,
+  return (
+    preview: SendPreview(
+      toAdd: toAdd,
+      alreadyInFile: already,
+      rejected: rejected,
+    ),
+    overflow: overflow,
   );
 }
 

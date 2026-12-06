@@ -337,6 +337,31 @@ void main() {
     },
   );
 
+  test('reads the decimals Excel really stores (float noise, exponent)', () {
+    final m = unzip(
+      appendXlsx(template(), [
+        row(e: 100, txn: 'FAKERAW0000000001'),
+        row(e: 100, txn: 'FAKERAW0000000002'),
+      ]).$1,
+    );
+    final xml = utf8
+        .decode(m[usd]!)
+        .replaceFirst(
+          '<c r="E4" s="1"><v>1.00</v></c>',
+          '<c r="E4" s="1"><v>99.999999999999986</v></c>',
+        )
+        .replaceFirst(
+          '<c r="E5" s="1"><v>1.00</v></c>',
+          '<c r="E5" s="1"><v>1.2E-2</v></c>',
+        );
+    final s = inspectXlsx(rezip(m..[usd] = utf8.encode(xml)))
+        .sheets
+        .first
+        .summary;
+    expect(s.grossBeforeCommission, 10001); // 100.00 + 0.012 → 0.01
+    expect(s.commission, 300); // 3% of 100.01 = 3.0003
+  });
+
   test('layout errors name the missing column; junk is unreadable', () {
     final m = unzip(template());
     final xml = utf8

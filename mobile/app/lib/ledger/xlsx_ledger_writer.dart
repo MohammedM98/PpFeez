@@ -61,11 +61,15 @@ class XlsxLedgerWriter implements LedgerWriter {
         final (out, result) = await _append(original, rows);
         if (result.written.isEmpty) return result;
         final name = (await _safeName(file)) ?? 'ledger';
-        final dir = await backupDir();
-        await dir.create(recursive: true);
-        // shortcut: two ledgers with the same file name share one backup slot; key by URI if that bites.
-        await File('${dir.path}/$name.previous.xlsx')
-            .writeAsBytes(original, flush: true);
+        try {
+          final dir = await backupDir();
+          await dir.create(recursive: true);
+          // shortcut: two ledgers with the same file name share one backup slot; key by URI if that bites.
+          await File('${dir.path}/$name.previous.xlsx')
+              .writeAsBytes(original, flush: true);
+        } catch (e) {
+          throw LedgerException('write_failed', '${S.ledgerWriteFailed} ($e)');
+        }
         try {
           await store.write(file, out);
           final back = await store.read(file);
