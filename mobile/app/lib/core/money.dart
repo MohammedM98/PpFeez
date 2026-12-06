@@ -19,7 +19,9 @@ String formatNumber(int minor, String currency) {
   final dot = unsigned.indexOf('.');
   final intPart = dot < 0 ? unsigned : unsigned.substring(0, dot);
   final grouped = intPart.replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
   return '${neg ? '-' : ''}$grouped${dec > 0 ? unsigned.substring(dot) : ''}';
 }
 
@@ -51,4 +53,5 @@ int mulDivHalfUp(int a, int b, int d) {
 ///
 /// The owner's workbook does not round per row (F = E × M1); its totals are
 /// `round(Σ E × rate)`. To match it, call this once on the summed amount, not per row.
-int percentOf(int amountMinor, int bps) => mulDivHalfUp(amountMinor, bps, maxBps);
+int percentOf(int amountMinor, int bps) =>
+    mulDivHalfUp(amountMinor, bps, maxBps);
