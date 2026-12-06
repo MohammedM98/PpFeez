@@ -35,13 +35,11 @@ base64 -i ppfeez-release.jks -o keystore.b64      # ماك
 
 ثم احذف `keystore.b64` من جهازك.
 
-## 3. إنشاء فرع `mobile` (مرة واحدة)
+## 3. فرع `mobile`
 
-الإصدارات تُنشر من فرع `mobile` فقط. من صفحة المستودع: قائمة الفروع ← اكتب `mobile` ← **Create branch** من الفرع الذي دُمجت فيه الجلسات. أو:
+أُنشئ (2026-12-06). الإصدارات تُنشر منه فقط.
 
-```bash
-git checkout -b mobile && git push -u origin mobile
-```
+**أول إصدار (1.0.0):** قسمه موجود في `CHANGELOG.md`. بعد إضافة الأسرار الأربعة: في GitHub ← **Actions** ← **Build Android** ← **Run workflow** ← اختر الفرع `mobile` ← **Run workflow**. بعد دقائق يظهر Release باسم `mobile-v1.0.0`؛ ثبّت منه `ppfeez-1.0.0.apk` على الهاتف (مرة واحدة يدوياً، وبعدها يحدّث التطبيق نفسه).
 
 ## 4. نشر إصدار
 
@@ -53,7 +51,7 @@ git checkout -b mobile && git push -u origin mobile
    ## 1.1.0
    - إصلاح ...
    ```
-3. ادمج في فرع `mobile` وادفع. يبني GitHub Actions الـ APK الموقّع وينشر Release بالوسم `mobile-v1.1.0` ومعه `ppfeez-1.1.0.apk` و`ppfeez-1.1.0.apk.sha256`.
+3. ادمج في فرع `mobile` وادفع (أو شغّل **Run workflow** على `mobile`). يبني GitHub Actions الـ APK الموقّع وينشر Release بالوسم `mobile-v1.1.0` ومعه `ppfeez-1.1.0.apk` و`ppfeez-1.1.0.apk.sha256`.
 4. التطبيق يجد الإصدار عند التشغيل التالي ويعرض الملاحظات، وعند الموافقة ينزّله ويتحقق منه ويثبّته.
 
 لا يُنشر شيء إن: كان الوسم موجوداً، أو لا يوجد قسم في CHANGELOG، أو الأسرار غير موجودة (يُبنى APK كمرفق للتشغيل فقط في تبويب Actions).

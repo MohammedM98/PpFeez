@@ -82,7 +82,7 @@ jobs:
             echo "::notice title=No release::mobile-v$version already exists; bump version in mobile/app/pubspec.yaml."
           elif [ -z "$notes" ]; then
             echo "::notice title=No release::mobile/CHANGELOG.md has no '## $version' section."
-          elif [ "$GITHUB_EVENT_NAME" = push ] && [ "$GITHUB_REF" = refs/heads/mobile ]; then
+          elif [ "$GITHUB_REF" = refs/heads/mobile ]; then  # push, or "Run workflow" on mobile
             publish=true
           fi
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
