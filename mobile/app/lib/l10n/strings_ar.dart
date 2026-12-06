@@ -196,6 +196,7 @@ abstract final class S {
   static const setDefault = 'تعيين كافتراضي';
   static const isDefault = 'الملف الافتراضي';
   static const editRate = 'تعديل النسبة';
+  static const rateInvalid = 'أدخل نسبة بين 0 و100، بمنزلتين عشريتين على الأكثر';
   static const noRows = 'لم يُضف شيء لهذا الملف بعد';
   static const sheet = 'الورقة';
 

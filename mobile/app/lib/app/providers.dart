@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:drift/drift.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../core/dates.dart';
@@ -75,6 +76,10 @@ class SafFileAccess implements FileAccess {
     return s == null ? null : Uri.parse(s);
   }
 }
+
+final appVersionProvider = FutureProvider<String>(
+  (_) async => (await PackageInfo.fromPlatform()).version,
+);
 
 final fileAccessProvider = Provider<FileAccess>(
   (ref) => SafFileAccess(ref.watch(documentStoreProvider)),

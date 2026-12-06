@@ -81,29 +81,44 @@ class _FileScreenState extends ConsumerState<FileScreen> {
     );
     final bps = await showDialog<int>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text('${S.editRate} — ${S.sheetName(sheet.currency)}'),
-        content: TextField(
-          controller: ctl,
-          autofocus: true,
-          textDirection: TextDirection.ltr,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: S.rate, suffixText: '%'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text(S.cancel),
+      builder: (ctx) {
+        String? error;
+        return StatefulBuilder(
+          builder: (ctx, setState) => AlertDialog(
+            title: Text('${S.editRate} — ${S.sheetName(sheet.currency)}'),
+            content: TextField(
+              controller: ctl,
+              autofocus: true,
+              textDirection: TextDirection.ltr,
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: S.rate,
+                suffixText: '%',
+                errorText: error,
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text(S.cancel),
+              ),
+              FilledButton(
+                onPressed: () {
+                  final v = parseMinor(ctl.text, 'USD');
+                  if (v != null && v >= 0 && v <= maxBps) {
+                    Navigator.pop(ctx, v);
+                  } else {
+                    setState(() => error = S.rateInvalid);
+                  }
+                },
+                child: const Text(S.save),
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: () {
-              final v = parseMinor(ctl.text, 'USD');
-              if (v != null && v >= 0 && v <= maxBps) Navigator.pop(ctx, v);
-            },
-            child: const Text(S.save),
-          ),
-        ],
-      ),
+        );
+      },
     );
     ctl.dispose();
     if (bps == null || bps == sheet.commissionBps) return;

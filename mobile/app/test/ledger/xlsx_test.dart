@@ -6,7 +6,6 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:ppfeez_mobile/ledger/documents.dart';
 import 'package:ppfeez_mobile/ledger/ledger.dart';
 import 'package:ppfeez_mobile/ledger/xlsx.dart';
 import 'package:ppfeez_mobile/ledger/xlsx_ledger_writer.dart';
@@ -404,7 +403,7 @@ void main() {
     final uri = Uri.parse('content://test/ledger.xlsx');
 
     test('backs up, writes, reads back', () async {
-      final store = _MemStore({uri: template()});
+      final store = MemStore({uri: template()});
       final w = XlsxLedgerWriter(
         store,
         backupDir: () async => tmp,
@@ -420,7 +419,7 @@ void main() {
     });
 
     test('a failed write puts the original back', () async {
-      final store = _MemStore({uri: template()})..corruptNextWrite = true;
+      final store = MemStore({uri: template()})..corruptNextWrite = true;
       final w = XlsxLedgerWriter(
         store,
         backupDir: () async => tmp,
@@ -436,7 +435,7 @@ void main() {
     });
 
     test('createFromTemplate saves where the owner picks', () async {
-      final store = _MemStore({});
+      final store = MemStore({});
       final w = XlsxLedgerWriter(
         store,
         backupDir: () async => tmp,
@@ -458,32 +457,4 @@ Uint8List rezip(Map<String, Uint8List> parts) {
   final a = Archive();
   parts.forEach((n, d) => a.addFile(ArchiveFile.bytes(n, d)));
   return ZipEncoder().encodeBytes(a);
-}
-
-class _MemStore implements DocumentStore {
-  _MemStore(this.files);
-  final Map<Uri, Uint8List> files;
-  final created = <String>[];
-  bool corruptNextWrite = false;
-
-  @override
-  Future<Uint8List> read(Uri file) async =>
-      files[file] ?? (throw StateError('no file'));
-  @override
-  Future<void> write(Uri file, Uint8List bytes) async {
-    files[file] = corruptNextWrite
-        ? Uint8List.fromList(bytes.take(10).toList())
-        : bytes;
-    corruptNextWrite = false;
-  }
-
-  @override
-  Future<String?> displayName(Uri file) async => file.pathSegments.last;
-  @override
-  Future<Uri?> pickExisting() async => null;
-  @override
-  Future<Uri?> create(String fileName) async {
-    created.add(fileName);
-    return Uri.parse('content://test/new/${Uri.encodeComponent(fileName)}');
-  }
 }

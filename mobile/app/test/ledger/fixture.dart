@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:ppfeez_mobile/ledger/documents.dart';
 import 'package:ppfeez_mobile/ledger/ledger.dart';
 
 Uint8List template() =>
@@ -125,3 +126,32 @@ String withoutRows(String xml, Set<int> rows) => xml.replaceAllMapped(
   RegExp(r'<row r="(\d+)"[^>]*?(?:/>|>[\s\S]*?</row>)'),
   (m) => rows.contains(int.parse(m[1]!)) ? '' : m[0]!,
 );
+
+/// An in-memory [DocumentStore] (stands in for the phone's files).
+class MemStore implements DocumentStore {
+  MemStore(this.files);
+  final Map<Uri, Uint8List> files;
+  final created = <String>[];
+  bool corruptNextWrite = false;
+
+  @override
+  Future<Uint8List> read(Uri file) async =>
+      files[file] ?? (throw StateError('no file'));
+  @override
+  Future<void> write(Uri file, Uint8List bytes) async {
+    files[file] = corruptNextWrite
+        ? Uint8List.fromList(bytes.take(10).toList())
+        : bytes;
+    corruptNextWrite = false;
+  }
+
+  @override
+  Future<String?> displayName(Uri file) async => file.pathSegments.last;
+  @override
+  Future<Uri?> pickExisting() async => null;
+  @override
+  Future<Uri?> create(String fileName) async {
+    created.add(fileName);
+    return Uri.parse('content://test/new/${Uri.encodeComponent(fileName)}');
+  }
+}

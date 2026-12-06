@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ppfeez_mobile/app/lock.dart';
@@ -131,5 +132,61 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text(S.unlock), findsNothing);
     expect(auth.prompts, 2);
+  });
+
+  testWidgets(
+    'app lock: back after a minute locks again, typed text survives',
+    (t) async {
+      var now = testNow;
+      await withClock(Clock(() => now), () async {
+        final auth = FakeAuthenticator();
+        await pumpApp(
+          t,
+          location: '/payment?file=1',
+          settings: {appLockKey: '1'},
+          auth: auth,
+        );
+        expect(find.text(S.unlock), findsNothing); // the start prompt succeeded
+        await t.enterText(find.byType(EditableText).first, '12.5');
+
+        // The order Android reports when the owner leaves and comes back.
+        void away(Duration d) {
+          const out = [
+            AppLifecycleState.inactive,
+            AppLifecycleState.hidden,
+            AppLifecycleState.paused,
+          ];
+          for (final st in out) {
+            t.binding.handleAppLifecycleStateChanged(st);
+          }
+          now = now.add(d);
+          for (final st in out.reversed.skip(1)) {
+            t.binding.handleAppLifecycleStateChanged(st);
+          }
+          t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+        }
+
+        auth.results.add(false);
+        away(const Duration(seconds: 30)); // a file picker: no prompt
+        await t.pumpAndSettle();
+        expect(auth.prompts, 1);
+        away(const Duration(seconds: 90));
+        await t.pumpAndSettle();
+        expect((auth.prompts, find.text(S.unlock).evaluate().length), (2, 1));
+        await t.tap(find.text(S.unlock));
+        await t.pumpAndSettle();
+        expect(find.text(S.unlock), findsNothing);
+        expect(find.text('12.5'), findsOneWidget);
+      });
+    },
+  );
+
+  appTest('app lock: a phone without a screen lock is never locked out', (
+    t,
+  ) async {
+    final auth = FakeAuthenticator()..isSupported = false;
+    await pumpApp(t, settings: {appLockKey: '1'}, auth: auth);
+    expect(find.text(S.unlock), findsNothing);
+    expect(auth.prompts, 0);
   });
 }

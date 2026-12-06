@@ -201,8 +201,9 @@ class FakeMailPuller implements MailPuller {
 class FakeAuthenticator implements Authenticator {
   final results = <bool>[];
   var prompts = 0;
+  var isSupported = true;
   @override
-  Future<bool> supported() async => true;
+  Future<bool> supported() async => isSupported;
   @override
   Future<bool> authenticate() async {
     prompts++;

@@ -1,7 +1,6 @@
 // The whole chain with the real code: Gmail pull (fake IMAP server) → database →
 // AppActions → the real xlsx engine on the bundled template → the workbook's summary.
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
 import 'package:drift/native.dart';
@@ -10,7 +9,6 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:ppfeez_mobile/app/providers.dart';
 import 'package:ppfeez_mobile/data/database.dart';
-import 'package:ppfeez_mobile/ledger/documents.dart';
 import 'package:ppfeez_mobile/ledger/xlsx_ledger_writer.dart';
 import 'package:ppfeez_mobile/mail/mail.dart';
 import 'package:ppfeez_mobile/mail/mailboxes.dart';
@@ -31,7 +29,7 @@ void main() {
       for (var n = 1; n <= 3; n++) {
         src.messages[n] = paymentEml(n); // $n.00 USD each
       }
-      final store = _MemStore();
+      final store = MemStore({});
       final tmp = await Directory.systemTemp.createTemp('e2e');
       addTearDown(() => tmp.delete(recursive: true));
       final c = ProviderContainer(
@@ -126,18 +124,4 @@ void main() {
       expect((await db.select(db.fileItems).get()).length, 4);
     },
   );
-}
-
-class _MemStore implements DocumentStore {
-  final files = <Uri, Uint8List>{};
-  @override
-  Future<Uint8List> read(Uri file) async => files[file]!;
-  @override
-  Future<void> write(Uri file, Uint8List bytes) async => files[file] = bytes;
-  @override
-  Future<String?> displayName(Uri file) async => file.pathSegments.last;
-  @override
-  Future<Uri?> pickExisting() async => null;
-  @override
-  Future<Uri?> create(String fileName) async => null;
 }

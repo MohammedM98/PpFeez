@@ -1,10 +1,10 @@
 // App lock (fingerprint or the phone's own PIN) and FLAG_SECURE (SPEC §11).
+import 'package:clock/clock.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:package_info_plus/package_info_plus.dart';
 
 import '../l10n/strings_ar.dart';
 import 'providers.dart';
@@ -51,10 +51,6 @@ final authenticatorProvider = Provider<Authenticator>(
   (_) => DeviceAuthenticator(),
 );
 
-final appVersionProvider = FutureProvider<String>(
-  (_) async => (await PackageInfo.fromPlatform()).version,
-);
-
 const _window = MethodChannel('ppfeez/window');
 
 /// No screenshots and a blank card in recent apps while [on].
@@ -95,9 +91,9 @@ class _AppLockState extends ConsumerState<AppLock> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_busy) return; // the system prompt itself pauses the app
-    if (state == AppLifecycleState.paused) _leftAt = DateTime.now();
+    if (state == AppLifecycleState.paused) _leftAt = clock.now();
     if (state == AppLifecycleState.resumed && _leftAt != null) {
-      if (_enabled && DateTime.now().difference(_leftAt!) > relockAfter) {
+      if (_enabled && clock.now().difference(_leftAt!) > relockAfter) {
         setState(() => _locked = true);
         _unlock();
       }
@@ -108,7 +104,10 @@ class _AppLockState extends ConsumerState<AppLock> with WidgetsBindingObserver {
   Future<void> _unlock() async {
     if (_busy) return;
     _busy = true;
-    final ok = await ref.read(authenticatorProvider).authenticate();
+    final auth = ref.read(authenticatorProvider);
+    // No fingerprint or screen lock on the phone (removed, or a backup brought the
+    // setting to a new phone): nothing can unlock, so do not lock the owner out.
+    final ok = !await auth.supported() || await auth.authenticate();
     _busy = false;
     if (ok && mounted) setState(() => _locked = false);
   }
@@ -123,24 +122,33 @@ class _AppLockState extends ConsumerState<AppLock> with WidgetsBindingObserver {
         WidgetsBinding.instance.addPostFrameCallback((_) => _unlock());
       }
     }
-    if (setting.value != '1' || !_locked!) return widget.child;
-    return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(LucideIcons.lock, size: 48),
-            const SizedBox(height: 16),
-            Text(S.appTitle, style: Theme.of(context).textTheme.titleLarge),
-            const SizedBox(height: 24),
-            FilledButton.icon(
-              onPressed: _unlock,
-              icon: const Icon(LucideIcons.fingerprint),
-              label: const Text(S.unlock),
-            ),
-          ],
-        ),
-      ),
+    final locked = setting.value == '1' && _locked!;
+    // The app stays mounted under the lock, so a half-filled form survives it.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Offstage(offstage: locked, child: widget.child),
+        if (locked) _lockScreen(context),
+      ],
     );
   }
+
+  Widget _lockScreen(BuildContext context) => Scaffold(
+    body: Center(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const Icon(LucideIcons.lock, size: 48),
+          const SizedBox(height: 16),
+          Text(S.appTitle, style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 24),
+          FilledButton.icon(
+            onPressed: _unlock,
+            icon: const Icon(LucideIcons.fingerprint),
+            label: const Text(S.unlock),
+          ),
+        ],
+      ),
+    ),
+  );
 }
