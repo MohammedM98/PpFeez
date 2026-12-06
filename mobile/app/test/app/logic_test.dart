@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:ppfeez_mobile/app/input.dart';
@@ -9,7 +10,9 @@ import 'package:ppfeez_mobile/app/theme.dart';
 import 'package:ppfeez_mobile/core/dates.dart';
 import 'package:ppfeez_mobile/data/database.dart';
 import 'package:ppfeez_mobile/ledger/ledger.dart';
+
 import '../ui/fakes.dart';
+
 import 'package:ppfeez_mobile/ui/screens/file_screen.dart';
 
 Transaction txn({
@@ -103,6 +106,32 @@ void main() {
     expect(monthly[monthly.length - 2].value, 7);
   });
 
+  test(
+    'a payment the file refused is not kept (no duplicate on retry)',
+    () async {
+      final c = ProviderContainer(
+        overrides: fakeOverrides(writer: _FullWriter()),
+      );
+      addTearDown(c.dispose);
+      final db = c.read(databaseProvider);
+      final file = await c
+          .read(actionsProvider)
+          .addFile(Uri.parse('content://t/a.xlsx'), 'a.xlsx', 'a');
+      Future<void> pay() => c
+          .read(actionsProvider)
+          .recordPayment(
+            file: file,
+            sheet: 'PayPal Transfers',
+            currency: 'USD',
+            amountMinor: 100,
+            paidAt: DateTime.utc(2026, 12, 5),
+          );
+      await expectLater(pay(), throwsA(isA<LedgerException>()));
+      await expectLater(pay(), throwsA(isA<LedgerException>()));
+      expect(await db.select(db.payments).get(), isEmpty);
+    },
+  );
+
   test('dates show as YYYY-MM-DD', () {
     expect(formatDate(DateTime(2026, 3, 7)), '2026-03-07');
   });
@@ -133,4 +162,10 @@ void main() {
       greaterThanOrEqualTo(4.5),
     );
   });
+}
+
+class _FullWriter extends FakeLedgerWriter {
+  @override
+  Future<SendResult> append(Uri file, List<LedgerRow> rows) async =>
+      throw const LedgerException('file_full', 'full');
 }

@@ -9,6 +9,7 @@ import '../../app/theme.dart';
 import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../l10n/strings_ar.dart';
+import '../../ledger/ledger.dart' show nearlyFullRows;
 import '../widgets/controls.dart';
 import '../widgets/glass.dart';
 import '../widgets/money.dart';
@@ -93,6 +94,14 @@ class _FileScreenState extends ConsumerState<FileScreen> {
             textAlign: TextAlign.end,
             style: Theme.of(context).textTheme.bodySmall,
           ),
+          if (sheets.any((s) => s.freeRows <= nearlyFullRows)) ...[
+            const SizedBox(height: 8),
+            Text(
+              S.ledgerNearlyFull,
+              style: Theme.of(context).textTheme.bodyMedium
+                  ?.copyWith(color: AppColors.warning),
+            ),
+          ],
           const SizedBox(height: 12),
           SegmentedPills(
             values: Period.values,

@@ -1,7 +1,6 @@
 // Every user-facing string lives here (Arabic only, SPEC §2).
 abstract final class S {
   static const appTitle = 'PpFeez';
-  static const comingSoon = 'قيد البناء';
 
   // Updates (SPEC §10)
   static const updateDownloadFailed =
@@ -84,7 +83,7 @@ abstract final class S {
       _ => reason,
     };
   }
-  static const loading = 'جارٍ التحميل…';
+
   static const error = 'حدث خطأ';
   static const cancel = 'إلغاء';
   static const save = 'حفظ';
@@ -92,7 +91,6 @@ abstract final class S {
   static const next = 'التالي';
   static const skip = 'تخطٍّ';
   static const close = 'إغلاق';
-  static const back = 'رجوع';
   static const optional = 'اختياري';
 
   // Navigation
@@ -134,12 +132,8 @@ abstract final class S {
 
   // Status badges
   static const unsent = 'لم تُرسل';
-  static const sent = 'أُرسلت';
   static String sentToFiles(int n) => n == 1 ? 'أُرسلت' : 'أُرسلت إلى $n ملفات';
   static const needsNet = 'تحتاج صافي';
-  static const pending = 'قيد الانتظار';
-  static const refund = 'مرجعة';
-  static const outgoing = 'معاملة إرسال';
 
   // Send flow
   static const chooseFile = 'اختر الملف';
@@ -158,8 +152,6 @@ abstract final class S {
 
   // Transaction details
   static const txnDetails = 'تفاصيل الحركة';
-  static const gross = 'المبلغ الكامل';
-  static const fee = 'رسوم PayPal';
   static const netUsd = 'قيمة التحويل بالدولار (الصافي)';
   static const netInput = 'الصافي';
   static const feeInput = 'الرسوم';
@@ -170,7 +162,6 @@ abstract final class S {
   static const sentToFilesTitle = 'أُرسلت إلى';
   static const notSentYet = 'لم تُرسل إلى أي ملف بعد';
   static const originalMessage = 'الرسالة الأصلية';
-  static const sender = 'المرسل';
   static const senderEmail = 'بريد المرسل';
   static const recipientEmail = 'بريد المستلم';
   static const date = 'التاريخ';

@@ -65,6 +65,8 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
     final shown = all
         .where((v) => _matches(v, filter, _query.toLowerCase()))
         .toList();
+    // Only what is on screen can be sent: a filter or search hides → unselects.
+    _selected.retainAll({for (final v in shown) v.txn.id});
     final selecting = _selected.isNotEmpty;
     return PopScope(
       canPop: !selecting,
@@ -193,7 +195,7 @@ class _TransfersScreenState extends ConsumerState<TransfersScreen> {
                   label: Text(S.sendN(_selected.length)),
                   onPressed: () async {
                     final txns = [
-                      for (final v in all)
+                      for (final v in shown)
                         if (_selected.contains(v.txn.id)) v.txn,
                     ];
                     final sent = await showSendSheet(context, txns);

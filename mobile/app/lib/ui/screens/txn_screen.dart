@@ -93,7 +93,8 @@ class TxnScreen extends ConsumerWidget {
                 TextFormField(
                   initialValue: t.note,
                   decoration: const InputDecoration(labelText: S.note),
-                  onFieldSubmitted: (n) => ref
+                  // Saved as typed: leaving with back must not lose it.
+                  onChanged: (n) => ref
                       .read(actionsProvider)
                       .updateTxn(
                         t,

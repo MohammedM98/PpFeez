@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ppfeez_mobile/app/providers.dart';
 import 'package:ppfeez_mobile/app/router.dart';
 import 'package:ppfeez_mobile/main.dart';
+
 import 'fakes.dart';
 
 /// Every UI test runs at this instant, so dates and charts never drift.

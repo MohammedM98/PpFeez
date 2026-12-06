@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/dates.dart';
 import '../data/database.dart';
 import '../data/providers.dart';
+import '../l10n/strings_ar.dart';
 import '../ledger/documents.dart';
 import '../ledger/ledger.dart';
 import '../ledger/providers.dart';
@@ -269,7 +270,19 @@ class AppActions {
     final p = await (_db.select(
       _db.payments,
     )..where((x) => x.id.equals(id))).getSingle();
-    await append(file, [rowFromPayment(p)]);
+    // The payment exists only if its row is in the file: otherwise a retry would
+    // leave a second payment in the history.
+    var written = 0;
+    try {
+      written = await append(file, [rowFromPayment(p)]);
+    } finally {
+      if (written == 0) {
+        await (_db.delete(_db.payments)..where((x) => x.id.equals(id))).go();
+      }
+    }
+    if (written == 0) {
+      throw const LedgerException('write_failed', S.ledgerWriteFailed);
+    }
   }
 
   Future<Payment?> lastPayment(int fileId) =>

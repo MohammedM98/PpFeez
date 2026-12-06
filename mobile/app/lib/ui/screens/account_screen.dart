@@ -217,8 +217,9 @@ class _SettingField extends ConsumerWidget {
     final value = ref.watch(settingProvider(keyName));
     if (value.isLoading) return const SizedBox(height: 64);
     final stored = value.value;
-    final shown = amount && stored != null
-        ? formatPlain(int.parse(stored), 'USD')
+    final minor = int.tryParse(stored ?? '');
+    final shown = amount
+        ? (minor == null ? '' : formatPlain(minor, 'USD'))
         : stored;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
@@ -230,7 +231,10 @@ class _SettingField extends ConsumerWidget {
             : null,
         decoration: InputDecoration(labelText: label, hintText: hint),
         onChanged: (v) {
-          final save = amount ? parseMinor(v, 'USD')?.toString() : v.trim();
+          // Empty clears the setting (e.g. no fee estimate).
+          final save = amount && v.trim().isNotEmpty
+              ? parseMinor(v, 'USD')?.toString()
+              : v.trim();
           if (save != null) ref.read(actionsProvider).setSetting(keyName, save);
         },
       ),
@@ -288,9 +292,8 @@ class _GmailFormState extends ConsumerState<GmailForm> {
       widget.onSaved();
     } on MailException catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(e.message)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
       }
     } finally {
       if (mounted) setState(() => _busy = false);

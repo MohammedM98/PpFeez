@@ -18,11 +18,11 @@ import 'package:ppfeez_mobile/mail/mail.dart';
 import 'package:ppfeez_mobile/update/update.dart';
 
 /// Overrides for a demo app on an in-memory database.
-List<Override> fakeOverrides() {
+List<Override> fakeOverrides({LedgerWriter? writer}) {
   final db = AppDatabase(NativeDatabase.memory());
   return [
     databaseProvider.overrideWithValue(db),
-    ledgerWriterProvider.overrideWithValue(FakeLedgerWriter()),
+    ledgerWriterProvider.overrideWithValue(writer ?? FakeLedgerWriter()),
     mailPullerProvider.overrideWithValue(FakeMailPuller(db)),
     updateServiceProvider.overrideWithValue(FakeUpdateService()),
     fileAccessProvider.overrideWithValue(FakeFileAccess()),
@@ -99,8 +99,7 @@ class FakeLedgerWriter implements LedgerWriter {
     String title, {
     int? commissionBps,
     LedgerRow? carryOver,
-  }) async =>
-      Uri.parse('content://demo/${Uri.encodeComponent(title)}.xlsx');
+  }) async => Uri.parse('content://demo/${Uri.encodeComponent(title)}.xlsx');
 }
 
 /// The workbook's totals block (SPEC §5.2), commission once on the sum.
