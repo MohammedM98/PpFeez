@@ -124,7 +124,7 @@ abstract class UpdateService {        // جلسة 5
 | الجدول | الأعمدة الأساسية |
 |---|---|
 | `mailboxes` | id، label، email، imap_host، port، folder، last_uid، uid_validity، last_pull_at (كلمة المرور في secure storage بمفتاح `ppfeez:mailbox:{id}`) |
-| `raw_emails` | id، mailbox_id، uid، message_id (فريد)، gm_msgid، from_addr، subject، received_at، status (`parsed`/`ignored`/`failed`)، reason |
+| `raw_emails` | id، mailbox_id، uid، message_id (فريد)، gm_msgid، from_addr، subject، received_at، status (`parsed`/`ignored`/`failed`)، reason، body_text (نص الرسالة بعد تحويل HTML، لعرض «الرسالة الأصلية» نصاً — جلسة 3) |
 | `transactions` | id، paypal_txn_id (فريد)، type (`received`/`sent`/`refund`/`reversal`)، event_status (`completed`/`pending`/`failed`/`refunded`)، sender_name، sender_email، subject، note، currency، gross_minor، fee_minor (nullable = تحتاج رسوم)، net_minor (nullable)، received_at، related_txn_id (للاسترداد/العكس: رقم الحوالة الأصلية)، customer_id (nullable)، raw_email_id |
 | `customers` | id، name، phone، default_file_id (nullable)، is_active، created_at |
 | `ledger_files` | id، title، uri (SAF persistable)، display_path، customer_id (nullable)، is_default، commission_bps، currency، last_written_at، last_known_summary (JSON) |
@@ -233,6 +233,15 @@ H (الرصيد)  = مجموع G حتى هذا الصف للحالات: مكتم
 - نطاق السحب: الجديد (افتراضي) / آخر N يوم / من تاريخ إلى تاريخ / الكل. تقدم مرئي، وإلغاء آمن.
 - بلا إنترنت: زر السحب يعرض «لا يوجد اتصال» ولا شيء آخر يتأثر.
 
+**التنفيذ (جلسة 3)** — `lib/paypal/` (المحلّلات واللغات منقولة من Rust) و`lib/mail/`:
+- `GmailPuller` (`pull.dart`) ينفّذ `MailPuller`؛ `MailboxService` (`mailboxes.dart`): `testConnection`، `testSaved`، `add`، `setPassword`، `delete`، `watchAll`. الـ providers في `lib/mail/providers.dart` (`mailboxServiceProvider`، `mailPullerProvider`، `mailboxesProvider`) و`databaseProvider` في `lib/data/providers.dart` (قاعدة واحدة للتطبيق كله).
+- رموز `MailException`: `offline`، `auth_failed` (وأيضاً كلمة مرور غير محفوظة)، `imap_disabled`، `connection`، `invalid_range` (نطاق سحب مرفوض)، `validation` (مدخلات إضافة البريد). الرسالة عربية جاهزة للعرض.
+- المجلد الافتراضي `[Gmail]/All Mail` يُبحث عنه بعلامة `\All` لأن Gmail يترجم اسمه حسب لغة الحساب. `X-GM-MSGID` يُجلب فقط إن دعمه الخادم (`X-GM-EXT-1`).
+- النطاقات الإضافية الموثوقة: `settings` بمفتاح `extra_paypal_domains` (مفصولة بفواصل). التحقق من «نطاق PayPal غير معروف» يستعمل تقريباً صغيراً لقائمة اللواحق العامة بدل PSL الكاملة (`shortcut:` في `domains.dart`).
+- الحالات: «… pending» (بأي لغة) أو شيك إلكتروني معلّق ⇒ `pending`؛ رسالة لاحقة مكتملة أو «cleared» لنفس الرقم ⇒ `completed`؛ إشعار حجز ⇒ الحركة الموجودة تصبح `pending` (ولا تُنشأ حركة). رسائل الإرسال: الاسم = المستلم من «… to {name}». `messageStatus` من سطر «Status/الحالة/סטטוס/Durum» إن وُجد. المحلّل العام يحفظ الحركة ويضع `raw_emails.reason = generic_parser` (تحتاج مراجعة).
+- حذف حساب بريد يحذف رسائله وكلمة مروره، ويُبقي الحركات (تفقد رابط الرسالة فقط).
+- ترويسات UTF-8 الخام (RFC 6532) تُصحَّح بعد `enough_mail` الذي يقرؤها Latin-1.
+
 ---
 
 ## 8. الشاشات (عربي RTL، بنفس روح التصميم في القسم 9)
@@ -316,3 +325,4 @@ H (الرصيد)  = مجموع G حتى هذا الصف للحالات: مكتم
 |---|---|---|---|---|
 | 2026-12-05 | التخطيط | `ccr-fb25fb51-6bbg5h` | هذا الملف: القرارات، أعمدة الـ Ledger من ملف صاحب المشروع (PDF)، نظام التصميم من الصورة، خطة الجلسات | وصل ملف `.xlsx` الأصلي وحُلّل (5.1، 6). أُضيفت مهارات Ponytail وUI/UX Pro Max إلى `.claude/skills/` |
 | 2026-12-05 | 1 الأساس | `ccr-fb25fb51-6bbg5h` | Flutter 3.50.2 (Dart 3.14.2) في `mobile/app` (أندرويد فقط، `material_ui`). `lib/core/money.dart` + اختبارات (مطابقة لأرقام ملف صاحب المشروع). قاعدة drift (القسم 4) + اختبارات. الواجهات: `lib/ledger/ledger.dart` (LedgerRow، LedgerWriter…)، `lib/mail/mail.dart`، `lib/update/update.dart`. تطبيق مبدئي RTL. الأمان: `allowBackup=false`، INTERNET فقط، توقيع الإصدار من أسرار CI. workflow `mobile.yml` (analyze، test، APK، Release `mobile-v*` بـ `--latest=false` من فرع `mobile`). `CLAUDE.md`، hook `dart format`، `.gitignore` للبيانات والمفاتيح. مهارة claude-code-setup في `.claude/skills/` | **صاحب المشروع**: إنشاء keystore وإضافة الأسرار الأربعة (القسم 10)، وإنشاء فرع `mobile`. الجلسات 2–5 تبدأ بالتوازي من هذا الفرع. لم يُبنَ APK محلياً (لا Android SDK هنا) — يُبنى في CI |
+| 2026-12-06 | 3 Gmail والتحليل | `mobile-s3-gmail` | نقل المحلّلات من Rust إلى `lib/paypal/` (4 لغات، المبالغ، التواريخ، النطاقات، العام) و`parseAmount` إلى `money.dart`. `lib/mail/`: التحقق (DKIM، أول Authentication-Results)، الاستيعاب إلى drift، مصدر IMAP بـ `enough_mail` (TLS، EXAMINE، BODY.PEEK[]، X-GM-MSGID ست عشري)، `GmailPuller` (دفعات 50، تزايدي بـ last_uid/uid_validity، النطاقات، إلغاء آمن)، `MailboxService`، providers. إضافات الهاتف: `sent`، `pending`، `relatedTxnId`، `messageStatus`، `recipientEmail`. عمود `raw_emails.body_text`. 56 اختباراً (ملفات `.eml` منسوخة إلى `test/fixtures/emails/`، مصدر IMAP وهمي) | لم يُختبر على Gmail حقيقي (لا حساب هنا): أول تجربة على الهاتف يجب أن تؤكد اسم المجلد المترجم و`X-GM-MSGID` ونص «Acceptance requested». **قرار لصاحب المشروع**: حذف حساب بريد يُبقي الحركات (افتراض)؛ والحجز يجعل الحركة «قيد الانتظار». جلسة 2: تربط الشاشات بـ `lib/mail/providers.dart` وتعرض `S.mailReason` للرسائل المتجاهلة |

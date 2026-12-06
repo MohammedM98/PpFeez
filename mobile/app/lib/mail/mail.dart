@@ -39,6 +39,7 @@ class PullProgress {
 class MailException implements Exception {
   const MailException(this.code, this.message);
   /// offline | auth_failed | imap_disabled | connection | cancelled
+  /// | invalid_range (PullRange rejected) | validation (MailboxService input)
   final String code;
   /// Arabic, ready to show.
   final String message;

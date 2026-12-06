@@ -668,6 +668,17 @@ class $RawEmailsTable extends RawEmails
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _bodyTextMeta = const VerificationMeta(
+    'bodyText',
+  );
+  @override
+  late final GeneratedColumn<String> bodyText = GeneratedColumn<String>(
+    'body_text',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -680,6 +691,7 @@ class $RawEmailsTable extends RawEmails
     receivedAt,
     status,
     reason,
+    bodyText,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -764,6 +776,12 @@ class $RawEmailsTable extends RawEmails
         reason.isAcceptableOrUnknown(data['reason']!, _reasonMeta),
       );
     }
+    if (data.containsKey('body_text')) {
+      context.handle(
+        _bodyTextMeta,
+        bodyText.isAcceptableOrUnknown(data['body_text']!, _bodyTextMeta),
+      );
+    }
     return context;
   }
 
@@ -813,6 +831,10 @@ class $RawEmailsTable extends RawEmails
         DriftSqlType.string,
         data['${effectivePrefix}reason'],
       ),
+      bodyText: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}body_text'],
+      ),
     );
   }
 
@@ -837,6 +859,9 @@ class RawEmail extends DataClass implements Insertable<RawEmail> {
   /// parsed | ignored | failed
   final String status;
   final String? reason;
+
+  /// The body as plain text lines (HTML already converted; shown as text only, SPEC §11).
+  final String? bodyText;
   const RawEmail({
     required this.id,
     required this.mailboxId,
@@ -848,6 +873,7 @@ class RawEmail extends DataClass implements Insertable<RawEmail> {
     required this.receivedAt,
     required this.status,
     this.reason,
+    this.bodyText,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -865,6 +891,9 @@ class RawEmail extends DataClass implements Insertable<RawEmail> {
     map['status'] = Variable<String>(status);
     if (!nullToAbsent || reason != null) {
       map['reason'] = Variable<String>(reason);
+    }
+    if (!nullToAbsent || bodyText != null) {
+      map['body_text'] = Variable<String>(bodyText);
     }
     return map;
   }
@@ -885,6 +914,9 @@ class RawEmail extends DataClass implements Insertable<RawEmail> {
       reason: reason == null && nullToAbsent
           ? const Value.absent()
           : Value(reason),
+      bodyText: bodyText == null && nullToAbsent
+          ? const Value.absent()
+          : Value(bodyText),
     );
   }
 
@@ -904,6 +936,7 @@ class RawEmail extends DataClass implements Insertable<RawEmail> {
       receivedAt: serializer.fromJson<String>(json['receivedAt']),
       status: serializer.fromJson<String>(json['status']),
       reason: serializer.fromJson<String?>(json['reason']),
+      bodyText: serializer.fromJson<String?>(json['bodyText']),
     );
   }
   @override
@@ -920,6 +953,7 @@ class RawEmail extends DataClass implements Insertable<RawEmail> {
       'receivedAt': serializer.toJson<String>(receivedAt),
       'status': serializer.toJson<String>(status),
       'reason': serializer.toJson<String?>(reason),
+      'bodyText': serializer.toJson<String?>(bodyText),
     };
   }
 
@@ -934,6 +968,7 @@ class RawEmail extends DataClass implements Insertable<RawEmail> {
     String? receivedAt,
     String? status,
     Value<String?> reason = const Value.absent(),
+    Value<String?> bodyText = const Value.absent(),
   }) => RawEmail(
     id: id ?? this.id,
     mailboxId: mailboxId ?? this.mailboxId,
@@ -945,6 +980,7 @@ class RawEmail extends DataClass implements Insertable<RawEmail> {
     receivedAt: receivedAt ?? this.receivedAt,
     status: status ?? this.status,
     reason: reason.present ? reason.value : this.reason,
+    bodyText: bodyText.present ? bodyText.value : this.bodyText,
   );
   RawEmail copyWithCompanion(RawEmailsCompanion data) {
     return RawEmail(
@@ -960,6 +996,7 @@ class RawEmail extends DataClass implements Insertable<RawEmail> {
           : this.receivedAt,
       status: data.status.present ? data.status.value : this.status,
       reason: data.reason.present ? data.reason.value : this.reason,
+      bodyText: data.bodyText.present ? data.bodyText.value : this.bodyText,
     );
   }
 
@@ -975,7 +1012,8 @@ class RawEmail extends DataClass implements Insertable<RawEmail> {
           ..write('subject: $subject, ')
           ..write('receivedAt: $receivedAt, ')
           ..write('status: $status, ')
-          ..write('reason: $reason')
+          ..write('reason: $reason, ')
+          ..write('bodyText: $bodyText')
           ..write(')'))
         .toString();
   }
@@ -992,6 +1030,7 @@ class RawEmail extends DataClass implements Insertable<RawEmail> {
     receivedAt,
     status,
     reason,
+    bodyText,
   );
   @override
   bool operator ==(Object other) =>
@@ -1006,7 +1045,8 @@ class RawEmail extends DataClass implements Insertable<RawEmail> {
           other.subject == this.subject &&
           other.receivedAt == this.receivedAt &&
           other.status == this.status &&
-          other.reason == this.reason);
+          other.reason == this.reason &&
+          other.bodyText == this.bodyText);
 }
 
 class RawEmailsCompanion extends UpdateCompanion<RawEmail> {
@@ -1020,6 +1060,7 @@ class RawEmailsCompanion extends UpdateCompanion<RawEmail> {
   final Value<String> receivedAt;
   final Value<String> status;
   final Value<String?> reason;
+  final Value<String?> bodyText;
   const RawEmailsCompanion({
     this.id = const Value.absent(),
     this.mailboxId = const Value.absent(),
@@ -1031,6 +1072,7 @@ class RawEmailsCompanion extends UpdateCompanion<RawEmail> {
     this.receivedAt = const Value.absent(),
     this.status = const Value.absent(),
     this.reason = const Value.absent(),
+    this.bodyText = const Value.absent(),
   });
   RawEmailsCompanion.insert({
     this.id = const Value.absent(),
@@ -1043,6 +1085,7 @@ class RawEmailsCompanion extends UpdateCompanion<RawEmail> {
     required String receivedAt,
     required String status,
     this.reason = const Value.absent(),
+    this.bodyText = const Value.absent(),
   }) : mailboxId = Value(mailboxId),
        uid = Value(uid),
        messageId = Value(messageId),
@@ -1061,6 +1104,7 @@ class RawEmailsCompanion extends UpdateCompanion<RawEmail> {
     Expression<String>? receivedAt,
     Expression<String>? status,
     Expression<String>? reason,
+    Expression<String>? bodyText,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1073,6 +1117,7 @@ class RawEmailsCompanion extends UpdateCompanion<RawEmail> {
       if (receivedAt != null) 'received_at': receivedAt,
       if (status != null) 'status': status,
       if (reason != null) 'reason': reason,
+      if (bodyText != null) 'body_text': bodyText,
     });
   }
 
@@ -1087,6 +1132,7 @@ class RawEmailsCompanion extends UpdateCompanion<RawEmail> {
     Value<String>? receivedAt,
     Value<String>? status,
     Value<String?>? reason,
+    Value<String?>? bodyText,
   }) {
     return RawEmailsCompanion(
       id: id ?? this.id,
@@ -1099,6 +1145,7 @@ class RawEmailsCompanion extends UpdateCompanion<RawEmail> {
       receivedAt: receivedAt ?? this.receivedAt,
       status: status ?? this.status,
       reason: reason ?? this.reason,
+      bodyText: bodyText ?? this.bodyText,
     );
   }
 
@@ -1135,6 +1182,9 @@ class RawEmailsCompanion extends UpdateCompanion<RawEmail> {
     if (reason.present) {
       map['reason'] = Variable<String>(reason.value);
     }
+    if (bodyText.present) {
+      map['body_text'] = Variable<String>(bodyText.value);
+    }
     return map;
   }
 
@@ -1150,7 +1200,8 @@ class RawEmailsCompanion extends UpdateCompanion<RawEmail> {
           ..write('subject: $subject, ')
           ..write('receivedAt: $receivedAt, ')
           ..write('status: $status, ')
-          ..write('reason: $reason')
+          ..write('reason: $reason, ')
+          ..write('bodyText: $bodyText')
           ..write(')'))
         .toString();
   }
@@ -5373,6 +5424,7 @@ typedef $$RawEmailsTableCreateCompanionBuilder = RawEmailsCompanion Function({
   required String receivedAt,
   required String status,
   Value<String?> reason,
+  Value<String?> bodyText,
 });
 typedef $$RawEmailsTableUpdateCompanionBuilder = RawEmailsCompanion Function({
   Value<int> id,
@@ -5385,6 +5437,7 @@ typedef $$RawEmailsTableUpdateCompanionBuilder = RawEmailsCompanion Function({
   Value<String> receivedAt,
   Value<String> status,
   Value<String?> reason,
+  Value<String?> bodyText,
 });
 
 final class $$RawEmailsTableReferences
@@ -5478,6 +5531,11 @@ class $$RawEmailsTableFilterComposer
 
   ColumnFilters<String> get reason => $composableBuilder(
     column: $table.reason,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get bodyText => $composableBuilder(
+    column: $table.bodyText,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5584,6 +5642,11 @@ class $$RawEmailsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get bodyText => $composableBuilder(
+    column: $table.bodyText,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   $$MailboxesTableOrderingComposer get mailboxId {
     final $$MailboxesTableOrderingComposer composer = $composerBuilder(
       composer: this,
@@ -5645,6 +5708,9 @@ class $$RawEmailsTableAnnotationComposer
 
   GeneratedColumn<String> get reason =>
       $composableBuilder(column: $table.reason, builder: (column) => column);
+
+  GeneratedColumn<String> get bodyText =>
+      $composableBuilder(column: $table.bodyText, builder: (column) => column);
 
   $$MailboxesTableAnnotationComposer get mailboxId {
     final $$MailboxesTableAnnotationComposer composer = $composerBuilder(
@@ -5733,6 +5799,7 @@ class $$RawEmailsTableTableManager
                 Value<String> receivedAt = const Value.absent(),
                 Value<String> status = const Value.absent(),
                 Value<String?> reason = const Value.absent(),
+                Value<String?> bodyText = const Value.absent(),
               }) => RawEmailsCompanion(
                 id: id,
                 mailboxId: mailboxId,
@@ -5744,6 +5811,7 @@ class $$RawEmailsTableTableManager
                 receivedAt: receivedAt,
                 status: status,
                 reason: reason,
+                bodyText: bodyText,
               ),
           createCompanionCallback:
               ({
@@ -5757,6 +5825,7 @@ class $$RawEmailsTableTableManager
                 required String receivedAt,
                 required String status,
                 Value<String?> reason = const Value.absent(),
+                Value<String?> bodyText = const Value.absent(),
               }) => RawEmailsCompanion.insert(
                 id: id,
                 mailboxId: mailboxId,
@@ -5768,6 +5837,7 @@ class $$RawEmailsTableTableManager
                 receivedAt: receivedAt,
                 status: status,
                 reason: reason,
+                bodyText: bodyText,
               ),
           withReferenceMapper: (p0) => p0
               .map(

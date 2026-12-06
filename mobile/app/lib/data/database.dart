@@ -32,6 +32,8 @@ class RawEmails extends Table {
   /// parsed | ignored | failed
   TextColumn get status => text()();
   TextColumn get reason => text().nullable()();
+  /// The body as plain text lines (HTML already converted; shown as text only, SPEC §11).
+  TextColumn get bodyText => text().nullable()();
 }
 
 class Customers extends Table {
