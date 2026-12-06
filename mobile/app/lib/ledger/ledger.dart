@@ -108,14 +108,9 @@ class LedgerFileInfo {
 }
 
 class SendPreview {
-  const SendPreview({
-    required this.toAdd,
-    required this.alreadyInFile,
-    required this.rejected,
-  });
+  const SendPreview({required this.toAdd, required this.alreadyInFile, required this.rejected});
   final List<LedgerRow> toAdd;
   final List<LedgerRow> alreadyInFile;
-
   /// Row → reason shown to the owner (no sheet for its currency, file full, …).
   final Map<LedgerRow, String> rejected;
 }
@@ -136,10 +131,8 @@ class SendResult {
 /// Thrown when the file cannot be understood or written; the file is left untouched.
 class LedgerException implements Exception {
   const LedgerException(this.code, this.message);
-
   /// ledger_layout | file_full | file_unreadable | write_failed
   final String code;
-
   /// Arabic, ready to show.
   final String message;
   @override
