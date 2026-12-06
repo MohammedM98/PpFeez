@@ -9,7 +9,6 @@ import 'package:http/testing.dart';
 import 'package:ppfeez_mobile/data/database.dart';
 import 'package:ppfeez_mobile/l10n/strings_ar.dart';
 import 'package:ppfeez_mobile/update/github_updates.dart';
-import 'package:ppfeez_mobile/update/update.dart';
 
 Map<String, Object?> release(
   String tag, {
@@ -128,14 +127,6 @@ void main() {
             .checkForUpdate(),
         isNull,
       );
-    });
-
-    test('auto-check is on by default and can be turned off', () async {
-      final s = service((r) => releasesThen(r, ''));
-      expect(await s.checkOnStartup(), isA<ReleaseInfo>());
-      await s.setAutoCheck(false);
-      expect(await s.checkOnStartup(), isNull);
-      expect(await s.checkForUpdate(), isNotNull); // "check now" still works
     });
 
     test(

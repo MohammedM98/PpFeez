@@ -9,7 +9,7 @@ import 'package:ppfeez_mobile/app/theme.dart';
 import 'package:ppfeez_mobile/core/dates.dart';
 import 'package:ppfeez_mobile/data/database.dart';
 import 'package:ppfeez_mobile/ledger/ledger.dart';
-import 'package:ppfeez_mobile/ui/fakes/fakes.dart';
+import '../ui/fakes.dart';
 import 'package:ppfeez_mobile/ui/screens/file_screen.dart';
 
 Transaction txn({

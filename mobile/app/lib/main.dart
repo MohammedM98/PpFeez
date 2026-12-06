@@ -6,14 +6,10 @@ import 'app/providers.dart';
 import 'app/router.dart';
 import 'app/theme.dart';
 import 'l10n/strings_ar.dart';
-import 'ui/fakes/fakes.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // shortcut: demo fakes on an in-memory database until sessions 3–5 replace
-  // their override; then drop seedDemo and the fakes.
-  final container = ProviderContainer(overrides: fakeOverrides());
-  await seedDemo(container);
+  final container = ProviderContainer();
   final onboarded =
       await container.read(actionsProvider).setting('onboarded') == '1';
   runApp(

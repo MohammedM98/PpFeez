@@ -1,15 +1,26 @@
-// Providers the screens read. The service providers (ledger, mail, update, file
-// access, secrets) are overridden in main.dart: by fakes now (lib/ui/fakes/), by
-// the real implementations once sessions 3–5 land.
+// Providers the screens read. The services are the real ones from each feature
+// (ledger, mail, update); UI tests override them with test/ui/fakes.dart.
 import 'package:drift/drift.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/dates.dart';
 import '../data/database.dart';
+import '../data/providers.dart';
+import '../ledger/documents.dart';
 import '../ledger/ledger.dart';
-import '../mail/mail.dart';
+import '../ledger/providers.dart';
+import '../update/github_updates.dart' show autoCheckKey;
 import '../update/update.dart';
+import '../update/update_providers.dart';
 import 'rows.dart';
+
+export '../data/providers.dart' show databaseProvider;
+export '../ledger/providers.dart' show ledgerWriterProvider;
+export '../mail/providers.dart'
+    show mailPullerProvider, mailboxesProvider, mailboxServiceProvider;
+export '../update/github_updates.dart' show autoCheckKey;
+export '../update/update_providers.dart' show updateServiceProvider;
 
 /// Opening, sharing and picking ledger files through the Storage Access Framework.
 abstract interface class FileAccess {
@@ -19,30 +30,28 @@ abstract interface class FileAccess {
   Future<void> open(Uri file);
 }
 
-/// Android Keystore-backed secrets (the Gmail app password, SPEC §11).
-abstract interface class SecretStore {
-  Future<void> write(String key, String value);
+/// [FileAccess] on the SAF channel in MainActivity.kt.
+class SafFileAccess implements FileAccess {
+  const SafFileAccess(this.store);
+  final DocumentStore store;
+  static const _ch = MethodChannel('ppfeez/saf');
+
+  @override
+  Future<({Uri uri, String displayPath})?> pickExisting() async {
+    final uri = await store.pickExisting();
+    if (uri == null) return null;
+    return (uri: uri, displayPath: await store.displayName(uri) ?? '$uri');
+  }
+
+  @override
+  Future<void> share(Uri file) => _ch.invokeMethod('share', {'uri': '$file'});
+
+  @override
+  Future<void> open(Uri file) => _ch.invokeMethod('open', {'uri': '$file'});
 }
 
-final databaseProvider = Provider<AppDatabase>((ref) {
-  final db = AppDatabase();
-  ref.onDispose(db.close);
-  return db;
-});
-final ledgerWriterProvider = Provider<LedgerWriter>(
-  (_) => throw UnimplementedError(),
-);
-final mailPullerProvider = Provider<MailPuller>(
-  (_) => throw UnimplementedError(),
-);
-final updateServiceProvider = Provider<UpdateService>(
-  (_) => throw UnimplementedError(),
-);
 final fileAccessProvider = Provider<FileAccess>(
-  (_) => throw UnimplementedError(),
-);
-final secretStoreProvider = Provider<SecretStore>(
-  (_) => throw UnimplementedError(),
+  (ref) => SafFileAccess(ref.watch(documentStoreProvider)),
 );
 
 /// A transaction and the titles of the files it was sent to.
@@ -90,11 +99,6 @@ final customersProvider = StreamProvider<List<Customer>>((ref) {
   return (db.select(
     db.customers,
   )..orderBy([(c) => OrderingTerm.asc(c.name)])).watch();
-});
-
-final mailboxesProvider = StreamProvider<List<Mailboxe>>((ref) {
-  final db = ref.watch(databaseProvider);
-  return db.select(db.mailboxes).watch();
 });
 
 final settingProvider = StreamProvider.family<String?, String>((ref, key) {
@@ -173,7 +177,7 @@ final fileItemsProvider = StreamProvider.family<List<WrittenItem>, int>((
 
 /// Checked once per launch unless the owner turned auto-check off.
 final updateProvider = FutureProvider<ReleaseInfo?>((ref) async {
-  final auto = await ref.watch(settingProvider('update_auto').future);
+  final auto = await ref.watch(settingProvider(autoCheckKey).future);
   if (auto == '0') return null;
   return ref.watch(updateServiceProvider).checkForUpdate();
 });
@@ -366,14 +370,4 @@ class AppActions {
         await (_db.update(_db.ledgerFiles)..where((f) => f.id.equals(fileId)))
             .write(LedgerFilesCompanion(customerId: Value(customerId)));
       });
-
-  /// The password goes to secure storage only, never to the database.
-  Future<void> addMailbox(String email, String appPassword) async {
-    final id = await _db
-        .into(_db.mailboxes)
-        .insert(MailboxesCompanion.insert(label: email, email: email));
-    await ref
-        .read(secretStoreProvider)
-        .write('ppfeez:mailbox:$id', appPassword);
-  }
 }

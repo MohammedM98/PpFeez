@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:ppfeez_mobile/app/providers.dart';
 import 'package:ppfeez_mobile/app/router.dart';
 import 'package:ppfeez_mobile/main.dart';
-import 'package:ppfeez_mobile/ui/fakes/fakes.dart';
+import 'fakes.dart';
 
 /// Every UI test runs at this instant, so dates and charts never drift.
 final testNow = DateTime.utc(2026, 12, 5, 12);

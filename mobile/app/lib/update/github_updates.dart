@@ -15,7 +15,7 @@ final releasesUrl = Uri.parse(
   'https://api.github.com/repos/MohammedM98/PpFeez/releases?per_page=20',
 );
 
-/// Settings key; absent means on (SPEC §10: check at startup by default).
+/// Settings key; absent or '1' means on (SPEC §10: check at startup by default).
 const autoCheckKey = 'updates.auto_check';
 
 /// A failed update step, with an Arabic message ready to show.
@@ -96,23 +96,6 @@ class GithubUpdateService implements UpdateService {
   final Future<Directory> Function() downloadDir;
   final Future<Directory> Function() backupDir;
   final Future<void> Function(String apkPath) install;
-
-  Future<bool> autoCheckEnabled() async {
-    final row = await (db.select(
-      db.settings,
-    )..where((s) => s.key.equals(autoCheckKey))).getSingleOrNull();
-    return row?.value != '0';
-  }
-
-  Future<void> setAutoCheck(bool on) => db
-      .into(db.settings)
-      .insertOnConflictUpdate(
-        SettingsCompanion.insert(key: autoCheckKey, value: on ? '1' : '0'),
-      );
-
-  /// The startup check: null when the owner turned automatic checks off.
-  Future<ReleaseInfo?> checkOnStartup() async =>
-      await autoCheckEnabled() ? checkForUpdate() : null;
 
   @override
   Future<ReleaseInfo?> checkForUpdate() async {

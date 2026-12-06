@@ -57,6 +57,17 @@ class MainActivity : FlutterActivity() {
                         if (c.moveToFirst()) c.getString(0) else null
                     }
                 }
+                // Other apps get read access to this one file only, for this intent.
+                "share" -> handOff(Intent.createChooser(
+                    Intent(Intent.ACTION_SEND).apply {
+                        type = XLSX
+                        putExtra(Intent.EXTRA_STREAM, uri(call))
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }, null), result)
+                "open" -> handOff(Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri(call), XLSX)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                }, result)
                 else -> result.notImplemented()
             }
         }
@@ -89,6 +100,15 @@ class MainActivity : FlutterActivity() {
             result.success(null)
         } catch (e: Exception) {
             result.error("INSTALL_FAILED", e.message, null)
+        }
+    }
+
+    private fun handOff(intent: Intent, result: MethodChannel.Result) {
+        try {
+            startActivity(intent)
+            result.success(null)
+        } catch (e: android.content.ActivityNotFoundException) {
+            result.error("no_app", e.toString(), null)
         }
     }
 

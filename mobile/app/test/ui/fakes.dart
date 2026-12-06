@@ -1,5 +1,5 @@
-// Stand-ins so the screens run before sessions 3–5 land. Each session replaces
-// its override in main.dart and deletes its fake here. Demo data is invented.
+// Stand-ins for the UI tests: an in-memory database and services that never touch
+// the network or the phone's files. Demo data is invented.
 import 'package:clock/clock.dart';
 
 import 'dart:async';
@@ -9,13 +9,13 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 
-import '../../app/providers.dart';
-import '../../app/rows.dart';
-import '../../core/money.dart';
-import '../../data/database.dart';
-import '../../ledger/ledger.dart';
-import '../../mail/mail.dart';
-import '../../update/update.dart';
+import 'package:ppfeez_mobile/app/providers.dart';
+import 'package:ppfeez_mobile/app/rows.dart';
+import 'package:ppfeez_mobile/core/money.dart';
+import 'package:ppfeez_mobile/data/database.dart';
+import 'package:ppfeez_mobile/ledger/ledger.dart';
+import 'package:ppfeez_mobile/mail/mail.dart';
+import 'package:ppfeez_mobile/update/update.dart';
 
 /// Overrides for a demo app on an in-memory database.
 List<Override> fakeOverrides() {
@@ -26,7 +26,6 @@ List<Override> fakeOverrides() {
     mailPullerProvider.overrideWithValue(FakeMailPuller(db)),
     updateServiceProvider.overrideWithValue(FakeUpdateService()),
     fileAccessProvider.overrideWithValue(FakeFileAccess()),
-    secretStoreProvider.overrideWithValue(FakeSecretStore()),
   ];
 }
 
@@ -96,7 +95,11 @@ class FakeLedgerWriter implements LedgerWriter {
   }
 
   @override
-  Future<Uri> createFromTemplate(String title, {int? commissionBps}) async =>
+  Future<Uri> createFromTemplate(
+    String title, {
+    int? commissionBps,
+    LedgerRow? carryOver,
+  }) async =>
       Uri.parse('content://demo/${Uri.encodeComponent(title)}.xlsx');
 }
 
@@ -219,12 +222,6 @@ class FakeFileAccess implements FileAccess {
   Future<void> open(Uri file) async {}
   @override
   Future<void> share(Uri file) async {}
-}
-
-class FakeSecretStore implements SecretStore {
-  final values = <String, String>{};
-  @override
-  Future<void> write(String key, String value) async => values[key] = value;
 }
 
 /// Invented transfers, two files and a customer; some already sent.

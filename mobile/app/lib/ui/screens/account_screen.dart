@@ -9,6 +9,7 @@ import '../../app/theme.dart';
 import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../l10n/strings_ar.dart';
+import '../../mail/mail.dart';
 import '../../update/update.dart';
 import '../widgets/glass.dart';
 import '../widgets/sheet.dart';
@@ -142,7 +143,7 @@ class AccountScreen extends ConsumerWidget {
           ]),
           _Group(S.updates, [
             const _SettingSwitch(
-              'update_auto',
+              autoCheckKey,
               S.autoCheck,
               LucideIcons.refreshCw,
               defaultOn: true,
@@ -274,6 +275,27 @@ class GmailForm extends ConsumerStatefulWidget {
 class _GmailFormState extends ConsumerState<GmailForm> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  var _busy = false;
+
+  /// Logs in once before saving, so a wrong password is caught here, not at the first pull.
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    final mail = ref.read(mailboxServiceProvider);
+    final email = _email.text.trim();
+    try {
+      await mail.testConnection(email, _password.text);
+      await mail.add(label: email, email: email, password: _password.text);
+      widget.onSaved();
+    } on MailException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -320,18 +342,13 @@ class _GmailFormState extends ConsumerState<GmailForm> {
         ),
         const SizedBox(height: 16),
         FilledButton(
-          onPressed: ok
-              ? () async {
-                  await ref
-                      .read(actionsProvider)
-                      .addMailbox(
-                        _email.text.trim(),
-                        _password.text.replaceAll(' ', ''),
-                      );
-                  widget.onSaved();
-                }
-              : null,
-          child: Text(widget.saveLabel),
+          onPressed: ok && !_busy ? _save : null,
+          child: _busy
+              ? const SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : Text(widget.saveLabel),
         ),
       ],
     );
