@@ -2,6 +2,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ppfeez_mobile/app/lock.dart';
 import 'package:ppfeez_mobile/app/providers.dart';
 import 'package:ppfeez_mobile/app/router.dart';
 import 'package:ppfeez_mobile/main.dart';
@@ -21,15 +22,20 @@ Future<ProviderContainer> pumpApp(
   String location = '/',
   Size size = const Size(390, 844),
   double textScale = 1,
+  Map<String, String> settings = const {},
+  Authenticator? auth,
 }) async {
   t.view.physicalSize = size;
   t.view.devicePixelRatio = 1;
   t.platformDispatcher.textScaleFactorTestValue = textScale;
   addTearDown(t.view.reset);
   addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
-  final c = ProviderContainer(overrides: fakeOverrides());
+  final c = ProviderContainer(overrides: fakeOverrides(auth: auth));
   addTearDown(c.dispose);
   await seedDemo(c);
+  for (final e in settings.entries) {
+    await c.read(actionsProvider).setSetting(e.key, e.value);
+  }
   final router = buildRouter(onboarded: true)..go(location);
   await t.pumpWidget(
     UncontrolledProviderScope(

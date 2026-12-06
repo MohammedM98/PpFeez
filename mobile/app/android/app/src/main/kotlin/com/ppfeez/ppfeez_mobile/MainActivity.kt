@@ -9,7 +9,8 @@ import android.os.Looper
 import android.provider.OpenableColumns
 import android.provider.Settings
 import androidx.core.content.FileProvider
-import io.flutter.embedding.android.FlutterActivity
+import android.view.WindowManager
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -23,8 +24,10 @@ import java.util.concurrent.Executors
  *   and rewrites it in place. No storage permission. Dart side: lib/ledger/documents.dart.
  * - "ppfeez/installer": opens Android's installer for a verified update APK
  *   (lib/update/github_updates.dart).
+ * - "ppfeez/window": FLAG_SECURE (no screenshots, blank in recent apps; SPEC §11).
+ * A FlutterFragmentActivity because local_auth (app lock) needs one.
  */
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private val io = Executors.newSingleThreadExecutor()
     private val main = Handler(Looper.getMainLooper())
     private var pending: MethodChannel.Result? = null
@@ -37,11 +40,14 @@ class MainActivity : FlutterActivity() {
                 "pick" -> startPicker(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
                     type = "*/*"
-                    putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(XLSX, "application/octet-stream"))
+                    // "any": a database backup; otherwise only spreadsheets.
+                    if (call.argument<Boolean>("any") != true) {
+                        putExtra(Intent.EXTRA_MIME_TYPES, arrayOf(XLSX, "application/octet-stream"))
+                    }
                 }, result)
                 "create" -> startPicker(Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
                     addCategory(Intent.CATEGORY_OPENABLE)
-                    type = XLSX
+                    type = call.argument<String>("mime") ?: XLSX
                     putExtra(Intent.EXTRA_TITLE, call.argument<String>("name"))
                 }, result)
                 "read" -> background(result) {
@@ -70,6 +76,15 @@ class MainActivity : FlutterActivity() {
                 }, result)
                 else -> result.notImplemented()
             }
+        }
+        MethodChannel(messenger, "ppfeez/window").setMethodCallHandler { call, result ->
+            if (call.method != "secure") return@setMethodCallHandler result.notImplemented()
+            if (call.arguments as Boolean) {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
+            result.success(null)
         }
         MethodChannel(messenger, "ppfeez/installer").setMethodCallHandler { call, result ->
             if (call.method != "install") return@setMethodCallHandler result.notImplemented()

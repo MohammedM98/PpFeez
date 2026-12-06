@@ -4,6 +4,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/input.dart';
+import '../../app/lock.dart';
+import '../../data/backup.dart';
 import '../../app/providers.dart';
 import '../../app/theme.dart';
 import '../../core/dates.dart';
@@ -15,9 +17,6 @@ import '../widgets/glass.dart';
 import '../widgets/sheet.dart';
 import 'shell.dart';
 
-// shortcut: hard-coded until session 5 reads it with package_info_plus.
-const appVersion = '1.0.0';
-
 class AccountScreen extends ConsumerWidget {
   const AccountScreen({super.key});
 
@@ -25,9 +24,19 @@ class AccountScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final boxes = ref.watch(mailboxesProvider).value ?? const [];
     final small = Theme.of(context).textTheme.bodySmall;
-    void notReady() =>
-        ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text(S.notReady)));
+    void say(String m) =>
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(m)));
+    // A backup step: success message, nothing if cancelled, a reason if it failed.
+    Future<void> run(Future<bool> Function() step, String done) async {
+      try {
+        if (await step()) say(done);
+      } on BackupException {
+        say(S.backupInvalid);
+      } on Exception catch (e) {
+        say('${S.backupFailed} ($e)');
+      }
+    }
+
     return SafeArea(
       bottom: false,
       child: ListView(
@@ -119,9 +128,23 @@ class AccountScreen extends ConsumerWidget {
               ],
             ),
           ]),
-          _Group(S.security, const [
-            _SettingSwitch('app_lock', S.appLock, LucideIcons.fingerprint),
-            _SettingSwitch('flag_secure', S.hideRecents, LucideIcons.eyeOff),
+          _Group(S.security, [
+            _SettingSwitch(
+              appLockKey,
+              S.appLock,
+              LucideIcons.fingerprint,
+              // Asks once before turning on, so the owner cannot lock themselves out.
+              confirmOn: (ref) async {
+                final auth = ref.read(authenticatorProvider);
+                if (await auth.supported()) return auth.authenticate();
+                return S.lockUnavailable;
+              },
+            ),
+            const _SettingSwitch(
+              flagSecureKey,
+              S.hideRecents,
+              LucideIcons.eyeOff,
+            ),
           ]),
           _Group(S.backup, [
             Wrap(
@@ -129,12 +152,37 @@ class AccountScreen extends ConsumerWidget {
               runSpacing: 8,
               children: [
                 OutlinedButton.icon(
-                  onPressed: notReady,
+                  onPressed: () => run(
+                    () => ref.read(actionsProvider).exportBackup(),
+                    S.backupSaved,
+                  ),
                   icon: const Icon(LucideIcons.upload),
                   label: const Text(S.exportBackup),
                 ),
                 OutlinedButton.icon(
-                  onPressed: notReady,
+                  onPressed: () async {
+                    final sure = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => AlertDialog(
+                        content: const Text(S.importWarning),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(ctx),
+                            child: const Text(S.cancel),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(ctx, true),
+                            child: const Text(S.importBackup),
+                          ),
+                        ],
+                      ),
+                    );
+                    if (sure != true) return;
+                    await run(
+                      () => ref.read(actionsProvider).importBackup(),
+                      S.backupRestored,
+                    );
+                  },
                   icon: const Icon(LucideIcons.download),
                   label: const Text(S.importBackup),
                 ),
@@ -169,7 +217,9 @@ class AccountScreen extends ConsumerWidget {
             ListTile(
               leading: const Icon(LucideIcons.info),
               title: const Text(S.appTitle),
-              subtitle: Text(S.version(appVersion)),
+              subtitle: Text(
+                S.version(ref.watch(appVersionProvider).value ?? ''),
+              ),
             ),
           ]),
         ],
@@ -248,10 +298,14 @@ class _SettingSwitch extends ConsumerWidget {
     this.label,
     this.icon, {
     this.defaultOn = false,
+    this.confirmOn,
   });
   final String keyName, label;
   final IconData icon;
   final bool defaultOn;
+
+  /// Before turning on: true to go ahead, false to stay off, or a message to show.
+  final Future<Object> Function(WidgetRef ref)? confirmOn;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -261,8 +315,17 @@ class _SettingSwitch extends ConsumerWidget {
       secondary: Icon(icon),
       title: Text(label),
       value: on,
-      onChanged: (b) =>
-          ref.read(actionsProvider).setSetting(keyName, b ? '1' : '0'),
+      onChanged: (b) async {
+        if (b && confirmOn != null) {
+          final ok = await confirmOn!(ref);
+          if (ok is String && context.mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text(ok)));
+          }
+          if (ok != true) return;
+        }
+        await ref.read(actionsProvider).setSetting(keyName, b ? '1' : '0');
+      },
     );
   }
 }

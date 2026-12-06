@@ -196,7 +196,6 @@ abstract final class S {
   static const setDefault = 'تعيين كافتراضي';
   static const isDefault = 'الملف الافتراضي';
   static const editRate = 'تعديل النسبة';
-  static const notReady = 'يتوفر بعد ربط محرك Excel';
   static const noRows = 'لم يُضف شيء لهذا الملف بعد';
   static const sheet = 'الورقة';
 
@@ -241,9 +240,21 @@ abstract final class S {
   static const feeFixed = 'المبلغ الثابت';
   static const appLock = 'قفل التطبيق (بصمة/رمز)';
   static const hideRecents = 'إخفاء المحتوى في التطبيقات الأخيرة';
+  static const unlock = 'فتح القفل';
+  static const unlockReason = 'افتح PpFeez';
+  static const lockUnavailable =
+      'لا يوجد قفل شاشة أو بصمة على الهاتف؛ أضف واحداً من إعدادات الهاتف أولاً.';
   static const backup = 'النسخ الاحتياطي';
   static const exportBackup = 'تصدير نسخة';
   static const importBackup = 'استيراد نسخة';
+  static const backupSaved = 'حُفظت النسخة. كلمات مرور Gmail ليست فيها.';
+  static const backupRestored =
+      'استُعيدت البيانات. أعد إدخال كلمة مرور التطبيق لكل حساب Gmail، وأعد اختيار ملفات الإكسل إن كان هاتفاً جديداً.';
+  static const importWarning =
+      'سيحلّ محتوى النسخة محل كل البيانات الحالية في التطبيق (ملفات الإكسل نفسها لا تتغير). متابعة؟';
+  static const backupInvalid =
+      'هذا الملف ليس نسخة احتياطية من PpFeez، أو من إصدار آخر. لم يتغير شيء.';
+  static const backupFailed = 'فشلت العملية';
   static const updates = 'التحديثات';
   static const checkNow = 'فحص الآن';
   static const autoCheck = 'الفحص التلقائي عند التشغيل';

@@ -1,8 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:ppfeez_mobile/app/lock.dart';
 import 'package:ppfeez_mobile/app/providers.dart';
 import 'package:ppfeez_mobile/l10n/strings_ar.dart';
 
+import 'fakes.dart';
 import 'harness.dart';
 
 void main() {
@@ -116,5 +118,18 @@ void main() {
     await t.tap(find.text(S.done));
     await t.pumpAndSettle();
     expect(find.text('Nour Haddad'), findsOneWidget);
+  });
+
+  appTest('app lock: locked at start, a failed prompt keeps it locked', (
+    t,
+  ) async {
+    final auth = FakeAuthenticator()..results.add(false);
+    await pumpApp(t, settings: {appLockKey: '1'}, auth: auth);
+    expect(find.text(S.unlock), findsOneWidget);
+    expect(auth.prompts, 1);
+    await t.tap(find.text(S.unlock));
+    await t.pumpAndSettle();
+    expect(find.text(S.unlock), findsNothing);
+    expect(auth.prompts, 2);
   });
 }

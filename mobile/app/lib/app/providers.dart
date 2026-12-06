@@ -1,10 +1,14 @@
 // Providers the screens read. The services are the real ones from each feature
 // (ledger, mail, update); UI tests override them with test/ui/fakes.dart.
+import 'dart:io';
+
 import 'package:drift/drift.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../core/dates.dart';
+import '../data/backup.dart';
 import '../data/database.dart';
 import '../data/providers.dart';
 import '../l10n/strings_ar.dart';
@@ -29,6 +33,12 @@ abstract interface class FileAccess {
   Future<({Uri uri, String displayPath})?> pickExisting();
   Future<void> share(Uri file);
   Future<void> open(Uri file);
+
+  /// The owner picks where to save a new file; null if cancelled.
+  Future<Uri?> saveAs(String name, String mime);
+
+  /// The owner picks any file (a database backup); null if cancelled.
+  Future<Uri?> pickAny();
 }
 
 /// [FileAccess] on the SAF channel in MainActivity.kt.
@@ -49,6 +59,21 @@ class SafFileAccess implements FileAccess {
 
   @override
   Future<void> open(Uri file) => _ch.invokeMethod('open', {'uri': '$file'});
+
+  @override
+  Future<Uri?> saveAs(String name, String mime) async {
+    final s = await _ch.invokeMethod<String>('create', {
+      'name': name,
+      'mime': mime,
+    });
+    return s == null ? null : Uri.parse(s);
+  }
+
+  @override
+  Future<Uri?> pickAny() async {
+    final s = await _ch.invokeMethod<String>('pick', {'any': true});
+    return s == null ? null : Uri.parse(s);
+  }
 }
 
 final fileAccessProvider = Provider<FileAccess>(
@@ -372,6 +397,43 @@ class AppActions {
     final uri = await _writer.createFromTemplate(title);
     return addFile(uri, '$title.xlsx', title, customerId: customerId);
   }
+
+  /// Saves a copy of the database where the owner picks. False if cancelled.
+  Future<bool> exportBackup() async {
+    final uri = await ref
+        .read(fileAccessProvider)
+        .saveAs(
+          'ppfeez-${nowIso().substring(0, 10)}.sqlite',
+          'application/octet-stream',
+        );
+    if (uri == null) return false;
+    final tmp = await _tempFile('export.sqlite');
+    try {
+      await exportDatabase(_db, tmp.path);
+      await ref.read(documentStoreProvider).write(uri, await tmp.readAsBytes());
+    } finally {
+      if (await tmp.exists()) await tmp.delete();
+    }
+    return true;
+  }
+
+  /// Replaces all data with a backup the owner picks. False if cancelled;
+  /// throws [BackupException] for a file that is not a backup.
+  Future<bool> importBackup() async {
+    final uri = await ref.read(fileAccessProvider).pickAny();
+    if (uri == null) return false;
+    final tmp = await _tempFile('import.sqlite');
+    try {
+      await tmp.writeAsBytes(await ref.read(documentStoreProvider).read(uri));
+      await importDatabase(_db, tmp.path);
+    } finally {
+      if (await tmp.exists()) await tmp.delete();
+    }
+    return true;
+  }
+
+  Future<File> _tempFile(String name) async =>
+      File('${(await getTemporaryDirectory()).path}/$name');
 
   Future<void> setDefault(int fileId) => _db.transaction(() async {
     await _db

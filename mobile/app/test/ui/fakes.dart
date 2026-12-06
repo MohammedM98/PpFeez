@@ -9,6 +9,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 
+import 'package:ppfeez_mobile/app/lock.dart';
 import 'package:ppfeez_mobile/app/providers.dart';
 import 'package:ppfeez_mobile/app/rows.dart';
 import 'package:ppfeez_mobile/core/money.dart';
@@ -18,13 +19,15 @@ import 'package:ppfeez_mobile/mail/mail.dart';
 import 'package:ppfeez_mobile/update/update.dart';
 
 /// Overrides for a demo app on an in-memory database.
-List<Override> fakeOverrides({LedgerWriter? writer}) {
+List<Override> fakeOverrides({LedgerWriter? writer, Authenticator? auth}) {
   final db = AppDatabase(NativeDatabase.memory());
   return [
     databaseProvider.overrideWithValue(db),
     ledgerWriterProvider.overrideWithValue(writer ?? FakeLedgerWriter()),
     mailPullerProvider.overrideWithValue(FakeMailPuller(db)),
     updateServiceProvider.overrideWithValue(FakeUpdateService()),
+    authenticatorProvider.overrideWithValue(auth ?? FakeAuthenticator()),
+    appVersionProvider.overrideWithValue(const AsyncData('1.0.0')),
     fileAccessProvider.overrideWithValue(FakeFileAccess()),
   ];
 }
@@ -194,6 +197,19 @@ class FakeMailPuller implements MailPuller {
   }
 }
 
+/// Succeeds unless [results] says otherwise (consumed one per prompt).
+class FakeAuthenticator implements Authenticator {
+  final results = <bool>[];
+  var prompts = 0;
+  @override
+  Future<bool> supported() async => true;
+  @override
+  Future<bool> authenticate() async {
+    prompts++;
+    return results.isEmpty ? true : results.removeAt(0);
+  }
+}
+
 class FakeUpdateService implements UpdateService {
   @override
   Future<ReleaseInfo?> checkForUpdate() async => ReleaseInfo(
@@ -225,6 +241,10 @@ class FakeFileAccess implements FileAccess {
 
   @override
   Future<void> open(Uri file) async {}
+  @override
+  Future<Uri?> saveAs(String name, String mime) async => null;
+  @override
+  Future<Uri?> pickAny() async => null;
   @override
   Future<void> share(Uri file) async {}
 }
