@@ -19,7 +19,9 @@ String formatNumber(int minor, String currency) {
   final dot = unsigned.indexOf('.');
   final intPart = dot < 0 ? unsigned : unsigned.substring(0, dot);
   final grouped = intPart.replaceAllMapped(
-      RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+    RegExp(r'\B(?=(\d{3})+(?!\d))'),
+    (_) => ',',
+  );
   return '${neg ? '-' : ''}$grouped${dec > 0 ? unsigned.substring(dot) : ''}';
 }
 
@@ -51,7 +53,8 @@ int mulDivHalfUp(int a, int b, int d) {
 ///
 /// The owner's workbook does not round per row (F = E × M1); its totals are
 /// `round(Σ E × rate)`. To match it, call this once on the summed amount, not per row.
-int percentOf(int amountMinor, int bps) => mulDivHalfUp(amountMinor, bps, maxBps);
+int percentOf(int amountMinor, int bps) =>
+    mulDivHalfUp(amountMinor, bps, maxBps);
 
 const _symbols = {
   r'$': 'USD',
@@ -70,6 +73,9 @@ String? currencyFromSymbol(String text) {
   }
   return null;
 }
+
+/// Besides digits, an amount may carry spaces (also NBSP and narrow NBSP), quotes, plus and letters.
+final _amountNoise = RegExp(r"^[\s  '+A-Za-z]$");
 
 /// Parse a human-written amount into minor units of [currency] (ported from
 /// money.rs::parse_amount). Accepts `1,234.56`, `1.234,56`, `€50,00`, `$1,234.56 USD`,
@@ -95,8 +101,7 @@ int? parseAmount(String text, String currency) {
     } else if (ch == '-' || ch == '−' || ch == '–') {
       if (s.isNotEmpty || negative) return null;
       negative = true;
-    } else if (RegExp(r"^[\s  '+A-Za-z]$").hasMatch(ch) ||
-        _symbols.containsKey(ch)) {
+    } else if (_amountNoise.hasMatch(ch) || _symbols.containsKey(ch)) {
       // Spaces, currency codes and symbols are ignored; the caller decides the currency.
     } else {
       return null;

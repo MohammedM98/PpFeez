@@ -34,7 +34,8 @@ class StoredEmail {
     required this.subject,
     required this.receivedAt,
     required this.authResults,
-    required this.parsed,
+    this.bodyHtml,
+    this.bodyText,
   });
   final String messageId;
 
@@ -46,7 +47,17 @@ class StoredEmail {
 
   /// Value of the top-most `Authentication-Results` header only.
   final String? authResults;
-  final ParsedEmail parsed;
+  final String? bodyHtml;
+  final String? bodyText;
+
+  /// Built on first use, so HTML from an unverified sender is never processed (SPEC §7).
+  late final ParsedEmail parsed = ParsedEmail(
+    subject,
+    fromAddr,
+    receivedAt,
+    bodyHtml: bodyHtml,
+    bodyText: bodyText,
+  );
 }
 
 /// [fallbackId] is used when the message has no Message-ID; null when it cannot be read.
@@ -67,13 +78,8 @@ StoredEmail? extract(MimeMessage msg, String fallbackId, DateTime now) {
           ?.firstOrNull
           ?.value
           ?.trim(),
-      parsed: ParsedEmail(
-        subject,
-        from,
-        received,
-        bodyHtml: msg.decodeTextHtmlPart(),
-        bodyText: msg.decodeTextPlainPart(),
-      ),
+      bodyHtml: msg.decodeTextHtmlPart(),
+      bodyText: msg.decodeTextPlainPart(),
     );
   } catch (_) {
     return null; // a malformed message is counted as failed, never stops the pull
@@ -81,11 +87,23 @@ StoredEmail? extract(MimeMessage msg, String fallbackId, DateTime now) {
 }
 
 /// Verification first, then parsing: (status, reason, parser, transaction).
-({String status, String? reason, String? parser, ParsedTransaction? txn})
+({
+  String status,
+  String? reason,
+  String? parser,
+  ParsedTransaction? txn,
+  bool verified,
+})
 evaluate(StoredEmail e, DomainSet domains) {
   final verdict = verify(e.fromAddr, e.authResults, domains);
   if (verdict != Verdict.ok) {
-    return (status: 'ignored', reason: verdict.reason, parser: null, txn: null);
+    return (
+      status: 'ignored',
+      reason: verdict.reason,
+      parser: null,
+      txn: null,
+      verified: false,
+    );
   }
   return switch (parseEmail(e.parsed)) {
     Parsed(:final parser, :final txn) => (
@@ -93,18 +111,21 @@ evaluate(StoredEmail e, DomainSet domains) {
       reason: txn.needsReview ? 'generic_parser' : null,
       parser: parser,
       txn: txn,
+      verified: true,
     ),
     Ignored(:final reason) => (
       status: 'ignored',
       reason: reason,
       parser: null,
       txn: null,
+      verified: true,
     ),
     Failed(:final reason, :final parser) => (
       status: 'failed',
       reason: reason,
       parser: parser,
       txn: null,
+      verified: true,
     ),
   };
 }
@@ -139,7 +160,7 @@ Future<Ingested> ingest(
           receivedAt: isoUtc(email.receivedAt),
           status: r.status,
           reason: Value(r.reason),
-          bodyText: Value(email.parsed.text),
+          bodyText: Value(r.verified ? email.parsed.text : null),
         ),
       );
   final t = r.txn;

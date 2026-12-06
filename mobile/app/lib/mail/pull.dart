@@ -159,10 +159,15 @@ class GmailPuller implements MailPuller {
         final maxUid = batch.reduce((a, b) => a > b ? a : b);
         if (maxUid > lastUid) {
           lastUid = maxUid;
-          await _updateMailbox(
-            mb.id,
-            MailboxesCompanion(lastUid: Value(lastUid)),
-          );
+          // Compared in SQL too: a second pull running at the same time may have
+          // saved a higher value already, and last_uid only moves forward.
+          await (db.update(db.mailboxes)..where(
+                (m) =>
+                    m.id.equals(mb.id) &
+                    (m.lastUid.isNull() |
+                        m.lastUid.isSmallerThanValue(lastUid)),
+              ))
+              .write(MailboxesCompanion(lastUid: Value(lastUid)));
         }
         // Cancelling the subscription stops here, between batches.
         yield progress();

@@ -142,13 +142,9 @@ class ImapMailSource implements MailSource {
     DateTime? since,
     DateTime? before,
   }) => _guard(() async {
-    final criteria = [
-      if (afterUid != null) 'UID ${afterUid + 1}:*',
-      fromQuery,
-      if (since != null) 'SINCE ${imapDate(since)}',
-      if (before != null) 'BEFORE ${imapDate(before)}',
-    ].join(' ');
-    final r = await _c.uidSearchMessages(searchCriteria: criteria);
+    final r = await _c.uidSearchMessages(
+      searchCriteria: searchCriteria(fromQuery, afterUid, since, before),
+    );
     // `UID n:*` always matches the last message, even below n.
     return (r.matchingSequence?.toList() ?? [])
         .where((u) => afterUid == null || u > afterUid)
@@ -175,3 +171,16 @@ class ImapMailSource implements MailSource {
     } catch (_) {} // already disconnected: nothing to clean up
   }
 }
+
+/// The `UID SEARCH` text sent to Gmail.
+String searchCriteria(
+  String fromQuery,
+  int? afterUid,
+  DateTime? since,
+  DateTime? before,
+) => [
+  if (afterUid != null) 'UID ${afterUid + 1}:*',
+  fromQuery,
+  if (since != null) 'SINCE ${imapDate(since)}',
+  if (before != null) 'BEFORE ${imapDate(before)}',
+].join(' ');

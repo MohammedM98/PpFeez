@@ -1,7 +1,6 @@
 // Ported from src-tauri/crates/core/tests/pull.rs and the pull parts of paypal_types.rs,
 // against a fake IMAP source that serves fixtures.
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
@@ -178,6 +177,28 @@ void main() {
       (3, 'parsed', '1a222570b7b80003'),
     );
     expect(raw.bodyText, contains('Rent share November'));
+  });
+
+  test('an unverified email is stored without its body', () async {
+    final mb = await addMailbox();
+    src.messages[1] = fixture('dkim_fail.eml');
+    src.messages[2] = fixture('payment_received_basic.eml');
+    await run(mb);
+    final raw = await (db.select(
+      db.rawEmails,
+    )..orderBy([(r) => OrderingTerm(expression: r.uid)])).get();
+    expect((raw[0].status, raw[0].bodyText), ('ignored', null));
+    expect(raw[1].bodyText, isNotEmpty);
+  });
+
+  test('IMAP search text', () {
+    const q = 'FROM "paypal"';
+    expect(searchCriteria(q, null, null, null), 'FROM "paypal"');
+    expect(searchCriteria(q, 240, null, null), 'UID 241:* FROM "paypal"');
+    expect(
+      searchCriteria(q, null, DateTime(2026, 1, 5), DateTime(2026, 12, 31)),
+      'FROM "paypal" SINCE 5-Jan-2026 BEFORE 31-Dec-2026',
+    );
   });
 
   test('second pull is incremental without duplicates', () async {
