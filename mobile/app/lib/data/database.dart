@@ -11,9 +11,11 @@ class Mailboxes extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get label => text()();
   TextColumn get email => text()();
-  TextColumn get imapHost => text().withDefault(const Constant('imap.gmail.com'))();
+  TextColumn get imapHost =>
+      text().withDefault(const Constant('imap.gmail.com'))();
   IntColumn get port => integer().withDefault(const Constant(993))();
-  TextColumn get folder => text().withDefault(const Constant('[Gmail]/All Mail'))();
+  TextColumn get folder =>
+      text().withDefault(const Constant('[Gmail]/All Mail'))();
   IntColumn get lastUid => integer().nullable()();
   IntColumn get uidValidity => integer().nullable()();
   TextColumn get lastPullAt => text().nullable()();
@@ -24,11 +26,13 @@ class RawEmails extends Table {
   IntColumn get mailboxId => integer().references(Mailboxes, #id)();
   IntColumn get uid => integer()();
   TextColumn get messageId => text().unique()();
+
   /// Gmail X-GM-MSGID as lowercase hex: the workbook's "Source message ID" column.
   TextColumn get gmMsgid => text().nullable()();
   TextColumn get fromAddr => text()();
   TextColumn get subject => text()();
   TextColumn get receivedAt => text()();
+
   /// parsed | ignored | failed
   TextColumn get status => text()();
   TextColumn get reason => text().nullable()();
@@ -46,26 +50,33 @@ class Customers extends Table {
 class Transactions extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get paypalTxnId => text().unique()();
+
   /// received | sent | refund | reversal
   TextColumn get type => text()();
+
   /// completed | pending | failed | refunded
   TextColumn get eventStatus => text()();
   TextColumn get senderName => text()();
   TextColumn get senderEmail => text().nullable()();
   TextColumn get recipientEmail => text().nullable()();
   TextColumn get subject => text()();
+
   /// Status text as written in the email (workbook column "الحالة في الرسالة").
   TextColumn get messageStatus => text().nullable()();
   TextColumn get note => text().nullable()();
   TextColumn get currency => text()();
   IntColumn get grossMinor => integer()();
+
   /// Null = not known yet ("needs net" badge).
   IntColumn get feeMinor => integer().nullable()();
+
   /// PayPal net after its fee, in the transaction currency.
   IntColumn get netMinor => integer().nullable()();
+
   /// Net in USD for ILS/EUR sheets (column E "USD Amount"); equals netMinor for USD.
   IntColumn get netUsdMinor => integer().nullable()();
   TextColumn get receivedAt => text()();
+
   /// For refund/reversal emails: the original transfer's PayPal id.
   TextColumn get relatedTxnId => text().nullable()();
   IntColumn get customerId => integer().nullable().references(Customers, #id)();
@@ -76,12 +87,14 @@ class Transactions extends Table {
 class LedgerFiles extends Table {
   IntColumn get id => integer().autoIncrement()();
   TextColumn get title => text()();
+
   /// Persistable SAF content URI.
   TextColumn get uri => text().unique()();
   TextColumn get displayPath => text()();
   IntColumn get customerId => integer().nullable().references(Customers, #id)();
   BoolColumn get isDefault => boolean().withDefault(const Constant(false))();
   TextColumn get lastWrittenAt => text().nullable()();
+
   /// Last summary read from the file (JSON), to show it offline without reopening.
   TextColumn get lastKnownSummary => text().nullable()();
 }
@@ -90,10 +103,12 @@ class LedgerFiles extends Table {
 class FileItems extends Table {
   IntColumn get fileId => integer().references(LedgerFiles, #id)();
   TextColumn get sheetName => text()();
+
   /// txn | payment
   TextColumn get itemKind => text()();
   IntColumn get itemId => integer()();
   IntColumn get rowNumber => integer()();
+
   /// The "#" written in column A.
   IntColumn get seqNumber => integer()();
   TextColumn get sentAt => text()();
@@ -109,6 +124,7 @@ class Payments extends Table {
   IntColumn get amountMinor => integer()();
   TextColumn get currency => text()();
   TextColumn get paidAt => text()();
+
   /// Values from the workbook's own lists (SPEC §5.1).
   TextColumn get method => text().nullable()();
   TextColumn get network => text().nullable()();
@@ -135,26 +151,28 @@ class AuditLog extends Table {
   TextColumn get details => text().nullable()();
 }
 
-@DriftDatabase(tables: [
-  Mailboxes,
-  RawEmails,
-  Customers,
-  Transactions,
-  LedgerFiles,
-  FileItems,
-  Payments,
-  Settings,
-  AuditLog,
-])
+@DriftDatabase(
+  tables: [
+    Mailboxes,
+    RawEmails,
+    Customers,
+    Transactions,
+    LedgerFiles,
+    FileItems,
+    Payments,
+    Settings,
+    AuditLog,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase([QueryExecutor? executor])
-      : super(executor ?? driftDatabase(name: 'ppfeez'));
+    : super(executor ?? driftDatabase(name: 'ppfeez'));
 
   @override
   int get schemaVersion => 1;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
-      );
+    beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
+  );
 }

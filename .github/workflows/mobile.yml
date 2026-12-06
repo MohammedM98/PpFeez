@@ -50,6 +50,19 @@ jobs:
       - run: flutter analyze
       - run: flutter test
 
+      # SPEC §6.10: LibreOffice recalculates a written ledger; its header numbers must
+      # equal the summary the app computes (test/ledger/libreoffice_test.dart).
+      - name: Ledger summary matches LibreOffice
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libreoffice-calc > /dev/null
+          export LEDGER_LO_DIR="$RUNNER_TEMP/lo"
+          mkdir -p "$LEDGER_LO_DIR"
+          flutter test test/ledger/libreoffice_test.dart
+          soffice --headless --convert-to xlsx --outdir "$LEDGER_LO_DIR/recalc" "$LEDGER_LO_DIR/fixture.xlsx"
+          test -f "$LEDGER_LO_DIR/recalc/fixture.xlsx"
+          flutter test test/ledger/libreoffice_test.dart
+
       - name: Decide release
         id: rel
         env:

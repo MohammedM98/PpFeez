@@ -102,15 +102,23 @@ class SheetInfo {
   final SheetSummary summary;
 }
 
+/// [SheetInfo.freeRows] at or below this: warn "the file is nearly full" (SPEC §6.5).
+const nearlyFullRows = 20;
+
 class LedgerFileInfo {
   const LedgerFileInfo(this.sheets);
   final List<SheetInfo> sheets;
 }
 
 class SendPreview {
-  const SendPreview({required this.toAdd, required this.alreadyInFile, required this.rejected});
+  const SendPreview({
+    required this.toAdd,
+    required this.alreadyInFile,
+    required this.rejected,
+  });
   final List<LedgerRow> toAdd;
   final List<LedgerRow> alreadyInFile;
+
   /// Row → reason shown to the owner (no sheet for its currency, file full, …).
   final Map<LedgerRow, String> rejected;
 }
@@ -131,8 +139,10 @@ class SendResult {
 /// Thrown when the file cannot be understood or written; the file is left untouched.
 class LedgerException implements Exception {
   const LedgerException(this.code, this.message);
-  /// ledger_layout | file_full | file_unreadable | write_failed
+
+  /// ledger_layout | file_full | file_unreadable | write_failed | cancelled
   final String code;
+
   /// Arabic, ready to show.
   final String message;
   @override
@@ -150,5 +160,11 @@ abstract interface class LedgerWriter {
   Future<SendResult> append(Uri file, List<LedgerRow> rows);
 
   /// A new empty ledger from the bundled template, saved where the owner picks.
-  Future<Uri> createFromTemplate(String title, {int? commissionBps});
+  /// [carryOver] (status `رصيد مُرحّل`) becomes its first row, e.g. the remaining
+  /// balance of a full file.
+  Future<Uri> createFromTemplate(
+    String title, {
+    int? commissionBps,
+    LedgerRow? carryOver,
+  });
 }
