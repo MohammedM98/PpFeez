@@ -9,7 +9,9 @@ import '../../app/theme.dart';
 import '../../core/dates.dart';
 import '../../core/money.dart';
 import '../../l10n/strings_ar.dart';
-import '../../ledger/ledger.dart' show nearlyFullRows;
+import '../../app/input.dart';
+import '../../data/database.dart';
+import '../../ledger/ledger.dart';
 import '../widgets/controls.dart';
 import '../widgets/glass.dart';
 import '../widgets/money.dart';
@@ -67,6 +69,53 @@ class FileScreen extends ConsumerStatefulWidget {
 class _FileScreenState extends ConsumerState<FileScreen> {
   var _period = Period.daily;
   var _sheet = 0;
+
+  /// The rate is typed as a percentage; two decimals of a percent are whole bps.
+  Future<void> _editRate(
+    BuildContext context,
+    LedgerFile file,
+    SheetInfo sheet,
+  ) async {
+    final ctl = TextEditingController(
+      text: formatPlain(sheet.commissionBps, 'USD'),
+    );
+    final bps = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${S.editRate} — ${S.sheetName(sheet.currency)}'),
+        content: TextField(
+          controller: ctl,
+          autofocus: true,
+          textDirection: TextDirection.ltr,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: const InputDecoration(labelText: S.rate, suffixText: '%'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text(S.cancel),
+          ),
+          FilledButton(
+            onPressed: () {
+              final v = parseMinor(ctl.text, 'USD');
+              if (v != null && v >= 0 && v <= maxBps) Navigator.pop(ctx, v);
+            },
+            child: const Text(S.save),
+          ),
+        ],
+      ),
+    );
+    ctl.dispose();
+    if (bps == null || bps == sheet.commissionBps) return;
+    try {
+      await ref.read(actionsProvider).setRate(file, sheet.name, bps);
+    } on LedgerException catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -155,9 +204,9 @@ class _FileScreenState extends ConsumerState<FileScreen> {
                 label: Text(file.isDefault ? S.isDefault : S.setDefault),
               ),
               OutlinedButton.icon(
-                // shortcut: writing M1 needs a LedgerWriter method; session 4 adds it.
-                onPressed: () => ScaffoldMessenger.of(context)
-                    .showSnackBar(const SnackBar(content: Text(S.notReady))),
+                onPressed: sheet == null
+                    ? null
+                    : () => _editRate(context, file, sheet),
                 icon: const Icon(LucideIcons.percent),
                 label: Text(
                   sheet == null

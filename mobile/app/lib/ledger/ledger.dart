@@ -167,4 +167,7 @@ abstract interface class LedgerWriter {
     int? commissionBps,
     LedgerRow? carryOver,
   });
+
+  /// Sets the commission rate (cell M1) of one sheet, written like [append].
+  Future<void> setCommission(Uri file, String sheet, int bps);
 }

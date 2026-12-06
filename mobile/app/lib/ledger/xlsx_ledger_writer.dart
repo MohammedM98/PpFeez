@@ -60,28 +60,42 @@ class XlsxLedgerWriter implements LedgerWriter {
         final original = await _read(file);
         final (out, result) = await _append(original, rows);
         if (result.written.isEmpty) return result;
-        final name = (await _safeName(file)) ?? 'ledger';
-        try {
-          final dir = await backupDir();
-          await dir.create(recursive: true);
-          // shortcut: two ledgers with the same file name share one backup slot; key by URI if that bites.
-          await File('${dir.path}/$name.previous.xlsx')
-              .writeAsBytes(original, flush: true);
-        } catch (e) {
-          throw LedgerException('write_failed', '${S.ledgerWriteFailed} ($e)');
-        }
-        try {
-          await store.write(file, out);
-          final back = await store.read(file);
-          if (!_same(back, out)) throw StateError('read-back differs');
-        } catch (e) {
-          try {
-            await store.write(file, original);
-          } catch (_) {} // the .previous.xlsx backup still holds it
-          throw LedgerException('write_failed', '${S.ledgerWriteFailed} ($e)');
-        }
+        await _replace(file, original, out);
         return result;
       });
+
+  @override
+  Future<void> setCommission(Uri file, String sheet, int bps) =>
+      _serial(() async {
+        final original = await _read(file);
+        final out = await Isolate.run(
+          () => setCommissionXlsx(original, sheet, bps),
+        );
+        await _replace(file, original, out);
+      });
+
+  Future<void> _replace(Uri file, Uint8List original, Uint8List out) async {
+    final name = (await _safeName(file)) ?? 'ledger';
+    try {
+      final dir = await backupDir();
+      await dir.create(recursive: true);
+      // shortcut: two ledgers with the same file name share one backup slot; key by URI if that bites.
+      await File('${dir.path}/$name.previous.xlsx')
+          .writeAsBytes(original, flush: true);
+    } catch (e) {
+      throw LedgerException('write_failed', '${S.ledgerWriteFailed} ($e)');
+    }
+    try {
+      await store.write(file, out);
+      final back = await store.read(file);
+      if (!_same(back, out)) throw StateError('read-back differs');
+    } catch (e) {
+      try {
+        await store.write(file, original);
+      } catch (_) {} // the .previous.xlsx backup still holds it
+      throw LedgerException('write_failed', '${S.ledgerWriteFailed} ($e)');
+    }
+  }
 
   @override
   Future<Uri> createFromTemplate(

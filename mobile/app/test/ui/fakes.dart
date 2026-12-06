@@ -94,6 +94,12 @@ class FakeLedgerWriter implements LedgerWriter {
     return SendResult(written);
   }
 
+  final rates = <String, int>{};
+
+  @override
+  Future<void> setCommission(Uri file, String sheet, int bps) async =>
+      rates['$file|$sheet'] = bps;
+
   @override
   Future<Uri> createFromTemplate(
     String title, {

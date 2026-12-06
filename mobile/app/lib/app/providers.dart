@@ -247,6 +247,12 @@ class AppActions {
     return result.written.length;
   }
 
+  /// Commission rate of one sheet (cell M1).
+  Future<void> setRate(LedgerFile file, String sheet, int bps) async {
+    await _writer.setCommission(Uri.parse(file.uri), sheet, bps);
+    ref.invalidate(fileInfoProvider(file.uri));
+  }
+
   Future<void> recordPayment({
     required LedgerFile file,
     required String sheet,

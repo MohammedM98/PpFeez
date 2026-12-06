@@ -51,6 +51,18 @@ void main() {
       }
     });
 
+    test('set commission: only that sheet, and the summary follows', () {
+      final out = setCommissionXlsx(template(), 'PayPal Transfers', 450);
+      final (withRows, _) = appendXlsx(out, [row(e: 10000)]);
+      final sheets = inspectXlsx(withRows).sheets;
+      expect(sheets.map((s) => s.commissionBps), [450, 300, 300]);
+      expect(sheets.first.summary.commission, 450); // 4.5% of 100.00
+      expect(
+        () => setCommissionXlsx(template(), 'nope', 450),
+        throwsA(isA<LedgerException>()),
+      );
+    });
+
     test('inspect finds the three currency sheets', () {
       final info = inspectXlsx(template());
       expect(

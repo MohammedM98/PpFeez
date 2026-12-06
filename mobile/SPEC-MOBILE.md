@@ -108,6 +108,7 @@ abstract class LedgerWriter {         // جلسة 4
   Future<SendPreview> preview(Uri file, List<LedgerRow> rows);    // ستُضاف N، موجودة M
   Future<SendResult> append(Uri file, List<LedgerRow> rows);      // كتابة ذرّية
   Future<Uri> createFromTemplate(String title, {int? commissionBps, LedgerRow? carryOver}); // carryOver: أول صف «رصيد مُرحّل» (جلسة 4)
+  Future<void> setCommission(Uri file, String sheet, int bps);    // M1 لورقة واحدة؛ نصوص «3%» في ملف قائم لا تُمس
 }
 abstract class UpdateService {        // جلسة 5
   Future<ReleaseInfo?> checkForUpdate();

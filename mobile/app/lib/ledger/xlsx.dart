@@ -110,6 +110,24 @@ Uint8List newLedgerXlsx(
   return carryOver == null ? out : appendXlsx(out, [carryOver]).$1;
 }
 
+/// Sets the commission rate (M1) of [sheetName]. The "3%" labels of an existing
+/// file are the owner's text and are left alone.
+Uint8List setCommissionXlsx(Uint8List bytes, String sheetName, int bps) {
+  if (bps < 0 || bps > maxBps) throw ArgumentError.value(bps);
+  final book = _Book(bytes);
+  final sheet = book.sheets.where((s) => s.name == sheetName).firstOrNull;
+  if (sheet == null) {
+    throw LedgerException('ledger_layout', S.ledgerMissingRate(sheetName));
+  }
+  sheet.writeRow(1, {
+    'M': _Cell.number(_scaledToPlain(bps, 4)),
+  }, allowFilled: true);
+  final out = book.encode();
+  final check = inspectXlsx(out).sheets.firstWhere((s) => s.name == sheetName);
+  if (check.commissionBps != bps) throw StateError('rate not written');
+  return out;
+}
+
 // ---------------------------------------------------------------- planning
 
 typedef _Plan = ({SendPreview preview, LedgerException? overflow});
