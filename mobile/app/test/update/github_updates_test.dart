@@ -156,7 +156,7 @@ void main() {
 
         final backup = AppDatabase(
           NativeDatabase(
-            File('${tmp.path}/backups/ppfeez-before-1.1.0.sqlite'),
+            File('${tmp.path}/backups/ppfeez-before-update.sqlite'),
           ),
         );
         expect((await backup.select(backup.settings).getSingle()).value, 'v');

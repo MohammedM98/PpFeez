@@ -131,6 +131,8 @@ class GithubUpdateService implements UpdateService {
   Stream<double> downloadAndInstall(ReleaseInfo release) async* {
     final expected = await _expectedSha256(release.sha256Url);
     final dir = Directory('${(await downloadDir()).path}/updates');
+    // Only the APK being installed is kept; older downloads are ~20 MB each.
+    if (await dir.exists()) await dir.delete(recursive: true);
     await dir.create(recursive: true);
     final apk = File('${dir.path}/ppfeez-${release.version}.apk');
 
@@ -146,7 +148,10 @@ class GithubUpdateService implements UpdateService {
       var received = 0;
       var lastPct = -1;
       try {
-        await for (final chunk in res.stream) {
+        // A stalled connection fails instead of hanging the progress forever.
+        await for (final chunk in res.stream.timeout(
+          const Duration(seconds: 60),
+        )) {
           sink.add(chunk);
           hasher.add(chunk);
           received += chunk.length;
@@ -171,7 +176,7 @@ class GithubUpdateService implements UpdateService {
       throw const UpdateException(S.updateDownloadFailed);
     }
 
-    await _backupDatabase(release.version);
+    await _backupDatabase();
     yield 1;
     await install(apk.path);
   }
@@ -189,11 +194,11 @@ class GithubUpdateService implements UpdateService {
   }
 
   /// A consistent copy of the live database, kept in case the new version's
-  /// migration goes wrong. Only the latest backup per version is kept.
-  Future<void> _backupDatabase(String version) async {
+  /// migration goes wrong. Each update replaces the previous backup.
+  Future<void> _backupDatabase() async {
     final dir = Directory('${(await backupDir()).path}/backups');
     await dir.create(recursive: true);
-    final out = File('${dir.path}/ppfeez-before-$version.sqlite');
+    final out = File('${dir.path}/ppfeez-before-update.sqlite');
     // VACUUM INTO refuses an existing file.
     if (await out.exists()) await out.delete();
     try {
