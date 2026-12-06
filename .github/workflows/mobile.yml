@@ -26,9 +26,9 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
@@ -95,7 +95,7 @@ jobs:
           sha256sum "$apk" > "$apk.sha256"
           rm -f "$RUNNER_TEMP/release.jks"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ppfeez-${{ steps.rel.outputs.version }}-apk
           path: mobile/app/ppfeez-*.apk*
