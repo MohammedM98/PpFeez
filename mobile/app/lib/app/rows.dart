@@ -16,8 +16,9 @@ LedgerStatus statusOf(Transaction t) => switch (t.type) {
   },
 };
 
-/// Null when the transfer still needs its net.
-LedgerRow? rowFromTxn(Transaction t) {
+/// Null when the transfer still needs its net. [messageId] is the source email's
+/// X-GM-MSGID (`raw_emails.gm_msgid`), workbook column "معرف الرسالة".
+LedgerRow? rowFromTxn(Transaction t, {String? messageId}) {
   final net = t.netUsdMinor;
   if (net == null) return null;
   final status = statusOf(t);
@@ -37,7 +38,7 @@ LedgerRow? rowFromTxn(Transaction t) {
     senderEmail: t.senderEmail,
     recipientEmail: t.recipientEmail,
     paypalCurrency: t.currency,
-    // shortcut: messageId (X-GM-MSGID) needs the raw_emails join; session 3 fills it.
+    messageId: messageId,
     messageStatus: t.messageStatus,
     sourceKind: 'txn',
     sourceId: t.id,

@@ -205,7 +205,16 @@ class AppActions {
     LedgerFile file,
     List<Transaction> txns,
   ) async {
-    final rows = txns.map(rowFromTxn).whereType<LedgerRow>().toList();
+    final rawIds = txns.map((t) => t.rawEmailId).nonNulls.toList();
+    final gm = {
+      for (final r in await (_db.select(
+        _db.rawEmails,
+      )..where((r) => r.id.isIn(rawIds))).get())
+        r.id: r.gmMsgid,
+    };
+    final rows = [
+      for (final t in txns) rowFromTxn(t, messageId: gm[t.rawEmailId]),
+    ].nonNulls.toList();
     final preview = await _writer.preview(Uri.parse(file.uri), rows);
     return (preview: preview, needsNet: txns.length - rows.length);
   }
