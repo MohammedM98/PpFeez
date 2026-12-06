@@ -38,8 +38,10 @@ class PullProgress {
 
 class MailException implements Exception {
   const MailException(this.code, this.message);
+
   /// offline | auth_failed | imap_disabled | connection | cancelled
   final String code;
+
   /// Arabic, ready to show.
   final String message;
   @override

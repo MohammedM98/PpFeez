@@ -7,6 +7,7 @@ class ReleaseInfo {
     required this.apkUrl,
     required this.sha256Url,
   });
+
   /// From the tag `mobile-v{version}`.
   final String version;
   final String notes;
