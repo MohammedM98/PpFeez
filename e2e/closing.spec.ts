@@ -12,22 +12,29 @@ for (const theme of ['dark', 'light'] as const) {
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(`/?theme=${theme}#/transactions`);
     const rows = page.locator('main table tbody tr');
-    const panel = page.locator('[data-detail-panel]');
+    const panel = page.getByRole('dialog', { name: /تفاصيل المعاملة/ });
 
-    // a row opens the panel, another row moves it there in one click (no overlay in between)
+    // one click opens nothing and picks nothing
     await rows.nth(0).click({ position: { x: 600, y: 20 } });
-    await expect(panel).toBeVisible();
-    const first = await panel.locator('header').innerText();
-    await rows.nth(2).click({ position: { x: 600, y: 20 } });
-    await expect(panel).toHaveCount(1);
-    await expect(panel.locator('header')).not.toHaveText(first);
+    await expect(panel).toHaveCount(0);
+    await expect(rows.nth(0)).toHaveAttribute('aria-selected', 'false');
 
-    // a click anywhere outside closes it
-    await page.getByRole('heading', { name: 'المعاملات' }).click();
+    // a double click opens the details in a dialog; a click outside closes it
+    await rows.nth(0).dblclick({ position: { x: 600, y: 20 } });
+    await expect(panel).toBeVisible();
+    await page.mouse.click(8, 8);
     await expect(panel).toHaveCount(0);
 
-    // Esc closes it and focus goes back to the row that opened it
-    await rows.nth(1).click({ position: { x: 600, y: 20 } });
+    // «عرض التفاصيل» in the row menu opens it too
+    await rows.nth(2).getByRole('button', { name: 'إجراءات' }).click();
+    await page.getByRole('menuitem', { name: 'عرض التفاصيل' }).click();
+    await expect(panel).toBeVisible();
+    await panel.getByRole('button', { name: 'إغلاق' }).first().click();
+    await expect(panel).toHaveCount(0);
+
+    // Enter on a row opens it; Esc closes it and focus goes back to the table
+    await rows.nth(1).focus();
+    await page.keyboard.press('Enter');
     await expect(panel).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(panel).toHaveCount(0);

@@ -87,9 +87,9 @@ for (const theme of ['dark', 'light'] as const) {
     const pending = page.getByRole('row').filter({ hasText: 'Samer Ali' });
     await expect(pending).toContainText('388.00');
     // "فتح" opened the transaction's panel: approve from there
-    const panel = page.getByRole('complementary', { name: 'تفاصيل المعاملة' });
+    const panel = page.getByRole('dialog', { name: /تفاصيل المعاملة/ });
     await panel.getByRole('button', { name: /اعتماد/ }).click();
-    const approve = page.getByRole('dialog');
+    const approve = page.getByRole('dialog', { name: 'اعتماد المعاملة' });
     await expect(approve).toContainText('388.00');
     await shot(page, theme, '5-approve');
     await approve.getByRole('button', { name: 'اعتماد' }).click();
@@ -125,7 +125,7 @@ for (const theme of ['dark', 'light'] as const) {
     await shot(page, theme, '7b-search');
     await hit.click();
     await expect(page.getByRole('heading', { name: 'نادر الشامي' })).toBeVisible();
-    await expect(page.getByRole('complementary', { name: 'تفاصيل المعاملة' })).toContainText('Samer Ali');
+    await expect(page.getByRole('dialog', { name: /تفاصيل المعاملة/ })).toContainText('Samer Ali');
     await expect(page.getByRole('row').filter({ hasText: 'Samer Ali' })).toBeVisible();
 
     expect(errors).toEqual([]);
@@ -208,7 +208,7 @@ for (const theme of ['dark', 'light'] as const) {
 
     // a generic-parser transaction needs review: no approval until the data is confirmed
     await page.goto(`/?theme=${theme}#/transactions?detail=19`);
-    const panel = page.getByRole('complementary', { name: 'تفاصيل المعاملة' });
+    const panel = page.getByRole('dialog', { name: /تفاصيل المعاملة/ });
     await expect(panel).toContainText('تحتاج مراجعة قبل الاعتماد');
     await panel.getByRole('button', { name: 'تعديل البيانات' }).first().click();
     const edit = page.getByRole('dialog');
@@ -656,7 +656,7 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('dialog', { name: 'البحث في كل المعاملات' }).getByRole('searchbox').fill('Noah Bennett');
     await page.getByRole('option').filter({ hasText: 'Noah Bennett' }).click();
     await expect(page.getByRole('tab', { name: 'كشف USD' })).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('complementary', { name: 'تفاصيل المعاملة' })).toContainText('Noah Bennett');
+    await expect(page.getByRole('dialog', { name: /تفاصيل المعاملة/ })).toContainText('Noah Bennett');
     expect(errors).toEqual([]);
   });
 }

@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { MenuTrigger, Menu, MenuItem, MenuPopover } from '@/components/ui/Menu';
-import { FileText, MoreHorizontal, Pencil, X } from 'lucide-react';
+import { FileText, MoreHorizontal, Pencil } from 'lucide-react';
+import { Dialog } from '@/components/ui/Dialog';
 import { api } from '@/lib/api';
 import type { Transaction, TxnAction } from '@/lib/contract';
 import { holdHint, holdStatus, txn as s, txnType } from '@/lib/strings';
@@ -28,43 +29,20 @@ export function DetailPanel({ id, onClose }: { id: number; onClose: () => void }
   const actions = useTxnActions();
   const [emailOpen, setEmailOpen] = useState(false);
 
-  // SPEC 6.10 "إغلاق اللوحات": Esc or a click anywhere outside closes it (X stays for keyboard and screen
-  // readers); a click on another row that opens details moves the panel there; Esc and X return focus
-  // to what opened it.
-  const opener = useRef<HTMLElement | null>(null);
-  useEffect(() => {
-    const a = document.activeElement as HTMLElement | null;
-    if (a && a !== document.body && !a.closest('[data-detail-panel]')) opener.current = a;
-  }, [id]);
-  const closeAndReturn = useCallback(() => {
-    const o = opener.current;
-    onClose();
-    if (o?.isConnected) requestAnimationFrame(() => o.focus());
-  }, [onClose]);
-  useEffect(() => {
-    const modal = () => !!document.querySelector('[role="dialog"][aria-modal="true"]');
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !modal() && !e.defaultPrevented) closeAndReturn(); };
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as Element | null;
-      if (!t?.isConnected || modal()) return;
-      if (t.closest('[data-detail-panel], [data-opens-detail], [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [data-trigger], .toasts')) return;
-      onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onDown, true);
-    return () => { window.removeEventListener('keydown', onKey); document.removeEventListener('pointerdown', onDown, true); };
-  }, [onClose, closeAndReturn]);
-
   if (!t) return null;
   const primary = PRIMARY.find((a) => t.allowedActions.includes(a));
   const rest: (TxnAction | 'move')[] = t.allowedActions.filter((a) => a !== primary && a !== 'edit_note' && !(t.needsReview && a === 'edit_details'));
   if (t.allowedActions.includes('unassign')) rest.splice(rest.indexOf('unassign') + 1, 0, 'move');
 
+  // SPEC 6.10: the details open in a dialog over the table (double click, Enter or «عرض التفاصيل»);
+  // Esc, X or a click outside closes it and focus goes back to the row.
   return (
-    <aside data-detail-panel="" className="fixed inset-y-3 left-3 z-30 flex w-[392px] flex-col overflow-hidden rounded-panel border border-line bg-surface shadow-(--shadow-float)" aria-label="تفاصيل المعاملة">
-      <header className="flex items-start justify-between gap-3 border-b border-line p-5">
-        <div className="min-w-0">
-          <div className="mb-1.5 flex items-center gap-1.5">
+    <Dialog isOpen onOpenChange={(open) => { if (!open) onClose(); }} width="md"
+      title={<><span className="sr-only">تفاصيل المعاملة: </span><bdi>{t.payerName ?? '—'}</bdi></>}
+      description={(
+        <div data-detail-panel="">
+          {t.payerEmail && <div className="truncate text-[13px] text-fg-3"><bdi dir="ltr">{t.payerEmail}</bdi></div>}
+          <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <StatusBadge status={t.status} />
             {t.customerSeq !== null && <Badge tone="outline"><span className="num">#{t.customerSeq}</span></Badge>}
             {t.payout && <Badge tone={t.payout.status === 'sent' ? 'pos' : 'accent'}>{t.payout.status === 'sent' ? `تم الإرسال — دفعة ${t.payout.seq}` : `مسجلة — دفعة ${t.payout.seq}`}</Badge>}
@@ -72,13 +50,32 @@ export function DetailPanel({ id, onClose }: { id: number; onClose: () => void }
             {t.type !== 'payment' && <Badge tone="neg">{txnType[t.type]}</Badge>}
             {t.source === 'manual' && <Badge tone="outline">يدوية</Badge>}
           </div>
-          <div className="truncate text-[17px] font-medium"><bdi>{t.payerName ?? '—'}</bdi></div>
-          {t.payerEmail && <div className="truncate text-[13px] text-fg-3"><bdi dir="ltr">{t.payerEmail}</bdi></div>}
         </div>
-        <Button variant="quiet" size="icon" aria-label="إغلاق" onPress={closeAndReturn}><X /></Button>
-      </header>
-
-      <div className="flex-1 space-y-5 overflow-auto p-5">
+      )}
+      footer={(
+        <div className="flex w-full gap-2">
+        {primary === 'approve' && (
+          <Button variant="primary" className="flex-1" onPress={() => actions.act('approve', t)}>
+            اعتماد <Amount minor={t.customerAmountMinor} currency={t.currency} className="[&_span]:text-accent-fg/75" />
+          </Button>
+        )}
+        {primary && primary !== 'approve' && <Button variant="primary" className="flex-1" onPress={() => actions.act(primary, t)}>{actionLabel[primary]}</Button>}
+        {t.rawEmailId && <Button variant="secondary" onPress={() => setEmailOpen(true)} className={primary ? '' : 'flex-1'}><FileText />{s.detail.viewEmail}</Button>}
+        {rest.length > 0 && (
+          <MenuTrigger>
+            <Button variant="secondary" size="icon" aria-label="إجراءات أخرى" className="size-9"><MoreHorizontal /></Button>
+            <MenuPopover placement="top end" className="min-w-48">
+              <Menu onAction={(k) => (k === 'move' ? actions.open({ kind: 'move', txn: t }) : actions.act(k as TxnAction, t))}>
+                {rest.map((a) => (
+                  <MenuItem key={a} id={a} variant={a === 'unapprove' || a === 'delete' ? 'danger' : 'default'}>{a === 'move' ? 'نقل لعميل آخر' : actionLabel[a]}</MenuItem>
+                ))}
+              </Menu>
+            </MenuPopover>
+          </MenuTrigger>
+        )}
+        </div>
+      )}>
+      <div className="space-y-5">
         {t.needsReview && (
           <div className="rounded-card bg-warn-soft px-4 py-3 text-sm">
             <div className="font-medium text-warn">تحتاج مراجعة قبل الاعتماد</div>
@@ -139,28 +136,7 @@ export function DetailPanel({ id, onClose }: { id: number; onClose: () => void }
         </div>
       </div>
 
-      <footer className="flex gap-2 border-t border-line p-4">
-        {primary === 'approve' && (
-          <Button variant="primary" className="flex-1" onPress={() => actions.act('approve', t)}>
-            اعتماد <Amount minor={t.customerAmountMinor} currency={t.currency} className="[&_span]:text-accent-fg/75" />
-          </Button>
-        )}
-        {primary && primary !== 'approve' && <Button variant="primary" className="flex-1" onPress={() => actions.act(primary, t)}>{actionLabel[primary]}</Button>}
-        {t.rawEmailId && <Button variant="secondary" onPress={() => setEmailOpen(true)} className={primary ? '' : 'flex-1'}><FileText />{s.detail.viewEmail}</Button>}
-        {rest.length > 0 && (
-          <MenuTrigger>
-            <Button variant="secondary" size="icon" aria-label="إجراءات أخرى" className="size-9"><MoreHorizontal /></Button>
-            <MenuPopover placement="top end" className="min-w-48">
-              <Menu onAction={(k) => (k === 'move' ? actions.open({ kind: 'move', txn: t }) : actions.act(k as TxnAction, t))}>
-                {rest.map((a) => (
-                  <MenuItem key={a} id={a} variant={a === 'unapprove' || a === 'delete' ? 'danger' : 'default'}>{a === 'move' ? 'نقل لعميل آخر' : actionLabel[a]}</MenuItem>
-                ))}
-              </Menu>
-            </MenuPopover>
-          </MenuTrigger>
-        )}
-      </footer>
       {emailOpen && t.rawEmailId && <EmailViewer id={t.rawEmailId} onClose={() => setEmailOpen(false)} />}
-    </aside>
+    </Dialog>
   );
 }

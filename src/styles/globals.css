@@ -138,7 +138,6 @@
   [data-more-start] [data-sticky='start'] { box-shadow: -10px 0 10px -10px var(--sticky-shadow); }
   [data-more-end] [data-sticky='end'] { box-shadow: 10px 0 10px -10px var(--sticky-shadow); }
   /* toasts never cover the transaction panel (both sit on the left): they move beside it */
-  body:has([data-detail-panel]) .toasts { left: calc(392px + 28px) !important; }
   .t-foot { background: linear-gradient(color-mix(in oklab, var(--raised) 40%, transparent), color-mix(in oklab, var(--raised) 40%, transparent)), var(--surface); }
 }
 

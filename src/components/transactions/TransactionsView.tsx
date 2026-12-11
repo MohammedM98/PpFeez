@@ -1,9 +1,9 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { fold } from '@/components/layout/PageHeader';
 import { useSearchParams } from 'react-router';
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
-import { type SortDescriptor, type Selection, type Key } from 'react-aria-components';
+import { type SortDescriptor, type Selection } from 'react-aria-components';
 import { Tabs, TabList, Tab, TabPanel } from '@/components/ui/Tabs';
 import { Menu, MenuItem, MenuPopover } from '@/components/ui/Menu';
 import { Check, CornerDownLeft, FileCheck2, FileSpreadsheet, MoreHorizontal, Sheet, X } from 'lucide-react';
@@ -321,6 +321,28 @@ export function TransactionsView({ scope, exportSlot }: { scope: TxnScope; expor
   }, []);
   // table shortcuts (SPEC 6.10): J / K move like ↓ / ↑, A assigns, F edits the fee; none of them
   // runs a money action without its dialog
+  // one click on a row does nothing (the tick box picks it, in order); the details open on a double click,
+  // Enter or «عرض التفاصيل». The empty row action keeps a click from picking, so the selection bar cannot
+  // push the row away in the middle of a double click.
+  const noRowAction = () => {};
+  const rowIdOf = (el: Element | null) => {
+    const key = el?.closest<HTMLElement>('tbody [role=row][data-key]')?.dataset.key;
+    return key ? Number(key) : null;
+  };
+  const onRowDouble = (e: ReactMouseEvent) => {
+    const el = e.target as Element;
+    if (el.closest('button, input, a, label, [role=checkbox], [data-inline-edit]')) return;
+    const id = rowIdOf(el);
+    if (id !== null) openDetail(id);
+  };
+  const onRowEnter = (e: ReactKeyboardEvent) => {
+    if (e.key !== 'Enter' || quietKey(e.nativeEvent) || !(e.target as Element).matches('[role=row][data-key]')) return;
+    const id = rowIdOf(e.target as Element);
+    if (id === null) return;
+    e.preventDefault();
+    e.stopPropagation();
+    openDetail(id);
+  };
   const onTableKey = (e: ReactKeyboardEvent) => {
     if (quietKey(e.nativeEvent)) return;
     const rowEl = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[role=row][data-key]');
@@ -428,10 +450,10 @@ export function TransactionsView({ scope, exportSlot }: { scope: TxnScope; expor
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onTableKey}>
+      <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onTableKey} onKeyDownCapture={onRowEnter} onDoubleClick={onRowDouble}>
       <TableFrame fill scrollRef={scrollRef}>
         <Table style={marginTop ? { marginTop } : undefined} aria-label={inbox ? 'الوارد' : 'معاملات العميل'} selectionMode="multiple" selectionBehavior="toggle" selectedKeys={selected} onSelectionChange={onSelect}
-          sortDescriptor={sort} onSortChange={setSort} onRowAction={(k: Key) => openDetail(Number(k))} minWidth={minWidth}>
+          sortDescriptor={sort} onSortChange={setSort} onRowAction={noRowAction} minWidth={minWidth}>
           <TableHeader>
             <Column id="occurredAt" allowsSorting isRowHeader width={W.date} sticky="start" stickyOffset={SELECT_W} inner={anyPinned}>{s.cols.date}</Column>
             {columns.map((c) => (

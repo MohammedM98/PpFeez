@@ -457,14 +457,14 @@ export function StatementTab({ customer, currency }: { customer: Customer; curre
                 const t = r.txn;
                 return (
                   <tr key={k} id={`row-${k}`} data-kind="txn" data-opens-detail=""
-                    onClick={(ev) => { if (!(ev.target as Element).closest('button, input, a, label, [role=checkbox]')) openDetail(t.id); }}
+                    onDoubleClick={(ev) => { if (!(ev.target as Element).closest('button:not([data-opens-detail]), input, a, label, [role=checkbox]')) openDetail(t.id); }}
                     className={cx('t-row hover:[--row-tint:color-mix(in_oklab,var(--raised)_55%,transparent)]', tint)}>
                     {sel}
                     {seqCell(t.customerSeq !== null ? `#${t.customerSeq}` : '—')}
                     {dateCell}
                     {place([
                       <td>
-                        <button type="button" onClick={() => openDetail(t.id)} className="block w-full min-w-0 text-start outline-none focus-visible:outline-2 focus-visible:outline-focus">
+                        <button type="button" data-opens-detail="" aria-label={`تفاصيل حوالة ${t.payerName || t.payerEmail || ''}`} onKeyDown={(ev) => { if (ev.key === 'Enter') { ev.preventDefault(); openDetail(t.id); } }} className="block w-full cursor-default min-w-0 text-start outline-none focus-visible:outline-2 focus-visible:outline-focus">
                           <div className="flex items-center gap-2">
                             <Trunc className="min-w-0 flex-1">حوالة من {t.payerName || t.payerEmail || '—'}</Trunc>
                             {t.holdStatus && <Badge tone="outline" className="shrink-0">{t.holdStatus === 'on_hold' ? 'محجوزة' : 'eCheck معلّق'}</Badge>}

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Button as RacButton, Header, MenuSection, Separator, type Key, type Selection } from 'react-aria-components';
+import { Button as RacButton, Header, MenuSection, Separator, type Selection } from 'react-aria-components';
 import {
   ChevronDown, CircleAlert, ExternalLink, FileLock2, FilePlus2, FileQuestion, FileSpreadsheet, FolderOpen, Link2, MoreHorizontal, Plus, RefreshCw, Star, Trash2, X,
 } from 'lucide-react';
@@ -434,6 +434,15 @@ function SheetTable({ file, sheet, show, search, picked, setPicked, onEdit, onDe
   const byKey = useMemo(() => new Map(rows.map((r) => [keyOf(r), r])), [rows]);
 
   // F2 / Enter edits, Delete deletes the picked rows (or the one in focus): each opens its dialog
+  // one click does nothing (the empty row action; the tick box picks); a double click, Enter or F2 opens it
+  const onRowEnter = (e: ReactKeyboardEvent) => {
+    if (e.key !== 'Enter' || quietKey(e.nativeEvent) || !(e.target as Element).matches('[role=row][data-key]')) return;
+    const r = byKey.get((e.target as HTMLElement).dataset.key ?? '');
+    if (!r) return;
+    e.preventDefault();
+    e.stopPropagation();
+    onEdit(r);
+  };
   const onKey = (e: ReactKeyboardEvent) => {
     if (quietKey(e.nativeEvent)) return;
     const rowEl = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[role=row][data-key]');
@@ -446,7 +455,13 @@ function SheetTable({ file, sheet, show, search, picked, setPicked, onEdit, onDe
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKey}>
+    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onKey} onKeyDownCapture={onRowEnter}
+      onDoubleClick={(e) => {
+        const el = e.target as Element;
+        if (el.closest('button, input, a, label, [role=checkbox]')) return;
+        const r = byKey.get(el.closest<HTMLElement>('tbody [role=row][data-key]')?.dataset.key ?? '');
+        if (r) onEdit(r);
+      }}>
       <InToolbar><ColumnsMenu cols={cols} /></InToolbar>
       {pickedRows.length > 0 && (
         <div className="mb-2 flex h-[46px] shrink-0 items-center gap-1 rounded-card bg-accent-soft pe-2 ps-4 text-sm" role="toolbar" aria-label="إجراءات على المحدد">
@@ -457,7 +472,7 @@ function SheetTable({ file, sheet, show, search, picked, setPicked, onEdit, onDe
       )}
       <TableFrame fill>
         <Table aria-label={`ورقة ${sheet.name}`} selectionMode="multiple" selectionBehavior="toggle" selectedKeys={picked} onSelectionChange={setPicked}
-          onRowAction={(k: Key) => { const r = byKey.get(String(k)); if (r) onEdit(r); }} minWidth={minWidth}>
+          onRowAction={() => {}} minWidth={minWidth}>
           <TableHeader>
             <Column id="seq" isRowHeader width={W.seq} sticky="start" stickyOffset={SELECT_W} inner>{L.cols.seq}</Column>
             <Column id="date" width={W.date} sticky="start" stickyOffset={`calc(${SELECT_W} + ${W.seq})`} inner={anyPinned}>{L.cols.date}</Column>
