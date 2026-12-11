@@ -158,6 +158,8 @@ pub fn run() {
             commands::excel::customer_excel_item_files,
             commands::ledger_file::ledger_files,
             commands::ledger_file::ledger_file_link,
+            commands::ledger_file::ledger_file_create,
+            commands::ledger_file::ledger_file_convert,
             commands::ledger_file::ledger_file_update,
             commands::ledger_file::ledger_file_set_rate,
             commands::ledger_file::ledger_file_remove,
