@@ -156,6 +156,17 @@ pub fn run() {
             commands::excel::customer_excel_set_current,
             commands::excel::customer_excel_remove_file,
             commands::excel::customer_excel_item_files,
+            commands::ledger_file::ledger_files,
+            commands::ledger_file::ledger_file_link,
+            commands::ledger_file::ledger_file_update,
+            commands::ledger_file::ledger_file_set_rate,
+            commands::ledger_file::ledger_file_remove,
+            commands::ledger_file::ledger_view,
+            commands::ledger_file::ledger_send_preview,
+            commands::ledger_file::ledger_send,
+            commands::ledger_file::ledger_row_add,
+            commands::ledger_file::ledger_row_update,
+            commands::ledger_file::ledger_rows_delete,
         ])
         .build(tauri::generate_context!())
         .expect("error while building PpFeez");
