@@ -306,9 +306,12 @@ fn send_rules_warnings_duplicates_and_currencies() {
     let v = view(&h, &file);
     assert_eq!(sheet(&v, EUR).stats.missing_value, 1);
 
-    // Everything already there: nothing written, nothing refused.
-    let again = h.core.ledger_send(file.id, &[dup.id, no_fee.id]).unwrap();
-    assert_eq!((again.added, again.skipped_duplicates), (0, 2));
+    // Everything already there: nothing left to add is a validation error, and nothing is written.
+    let before = std::fs::read(&path).unwrap();
+    let e = h.core.ledger_send(file.id, &[dup.id, no_fee.id]).unwrap_err();
+    assert_eq!(e.code, ErrorCode::Validation);
+    assert!(e.message_ar.contains("موجودة أصلاً"), "{}", e.message_ar);
+    assert_eq!(std::fs::read(&path).unwrap(), before);
     // Only a currency without a sheet: refused with the reason.
     assert_eq!(code(h.core.ledger_send(file.id, &[gbp.id])), ErrorCode::Validation);
 }

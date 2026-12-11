@@ -34,6 +34,7 @@ use std::path::{Path, PathBuf};
 mod append;
 pub mod customer;
 pub mod ledger;
+pub mod ledger_v2;
 pub mod model;
 pub mod statement;
 pub mod xlsx;

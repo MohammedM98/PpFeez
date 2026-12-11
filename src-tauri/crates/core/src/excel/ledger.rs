@@ -18,13 +18,15 @@
 //! same paths.
 
 use super::append::{patch_workbook_xml, remove_calc_chain, Fitter};
+use super::ledger_v2;
 use super::model::{serial, St};
 use super::xlsx::{
-    self, apply_edits, cell_empty, cell_num, cell_ref, cell_str, layout, retag, rels_of, resolve,
-    shared_strings, tokens, workbook_info, Cell, CellValue, Kind, Package, Row, SheetDoc, StylesDoc,
+    self, apply_edits, cell_empty, cell_num, cell_ref, cell_str, layout, rels_of, resolve, retag, shared_strings,
+    tokens, workbook_info, Cell, CellValue, Kind, Package, Row, SheetDoc, StylesDoc,
 };
 use super::{export_failed, file_locked, is_lock_error, keep_previous, save_atomic, validate_xlsx_path};
 use crate::clock::parse_iso;
+use crate::commission::CommissionMode;
 use crate::customers::{customer_ref, CustomerRef};
 use crate::error::{is_unique_violation, AppError, AppResult, ErrorCode};
 use crate::money::{decimals, format_amount, parse_amount};
@@ -333,9 +335,7 @@ fn changed() -> AppError {
 fn full(sheet: &str) -> AppError {
     AppError::new(
         ErrorCode::LedgerFull,
-        format!(
-            "الورقة «{sheet}» ممتلئة: لا صفوف فارغة باقية في القالب. اختر «ترقية الملف» أو «ملف جديد برصيد مرحّل»."
-        ),
+        format!("الورقة «{sheet}» ممتلئة: لا صفوف فارغة باقية في القالب. اختر «ترقية الملف» أو «ملف جديد برصيد مرحّل»."),
     )
 }
 
@@ -619,6 +619,8 @@ struct LSheet {
     /// Template rows (a formula in the net column) of the data area, ascending.
     templates: Vec<u32>,
     template_set: HashSet<u32>,
+    /// Cell format of each column (`<cols>`, v2): a cell the writer creates takes it.
+    col_styles: HashMap<u32, u32>,
     /// Last row of the data area (before the totals block).
     end_row: u32,
     currency: String,
@@ -789,7 +791,7 @@ impl LSheet {
         if existing.is_some_and(|c| c.f.is_some()) {
             return false;
         }
-        let s = existing.and_then(|c| c.s);
+        let s = existing.and_then(|c| c.s).or_else(|| self.col_styles.get(&col).copied());
         let xml = match v {
             W::Str(t) => cell_str(col, r, s, t),
             W::Num(n) => cell_num(col, r, s, *n),
@@ -870,6 +872,25 @@ fn moved_cell(xml: &str, cell: &Cell, col: u32, r: u32) -> String {
         Some(t) => format!("{}{}", retag(&t, &[("r", cell_ref(col, r))], &[]), &raw[t.end..]),
         None => cell_empty(col, r, cell.s),
     }
+}
+
+/// `style` of the `<col>` elements of a worksheet (single columns or short ranges).
+fn col_styles(xml: &str) -> HashMap<u32, u32> {
+    let mut out = HashMap::new();
+    let Some(a) = xml.find("<cols>") else { return out };
+    let Some(b) = xml[a..].find("</cols>") else { return out };
+    let Ok(toks) = tokens(&xml[a..a + b + "</cols>".len()]) else { return out };
+    for t in toks.iter().filter(|t| t.name == "col" && t.kind != Kind::End) {
+        let n = |k: &str| t.attr(k).and_then(|v| v.parse::<u32>().ok());
+        if let (Some(min), Some(max), Some(style)) = (n("min"), n("max"), n("style")) {
+            if max >= min && max - min < 256 {
+                for c in min..=max {
+                    out.insert(c, style);
+                }
+            }
+        }
+    }
+    out
 }
 
 fn currency_from_format(code: &str) -> Option<&'static str> {
@@ -1005,7 +1026,8 @@ impl Book {
         for (path, xml) in edited {
             self.pkg.put(&path, xml);
         }
-        let wb_xml = self.pkg.read("xl/workbook.xml").map_err(layout_err)?.ok_or_else(|| export_failed("workbook.xml"))?;
+        let wb_xml =
+            self.pkg.read("xl/workbook.xml").map_err(layout_err)?.ok_or_else(|| export_failed("workbook.xml"))?;
         self.pkg.put("xl/workbook.xml", patch_workbook_xml(&wb_xml, &[]).map_err(layout_err)?);
         remove_calc_chain(&mut self.pkg).map_err(layout_err)?;
         if self.styles.is_changed() {
@@ -1033,23 +1055,25 @@ impl LSheet {
         let date_col = cols[&Role::Date];
         // The data area ends before the totals block («الإجمالي» in the date column).
         let totals = doc.rows.iter().filter(|r| r.r > header_row).find(|r| {
-            r.cell(date_col).is_some_and(|c| matches!(c.value(sst), CellValue::Str(t) if t.trim().starts_with("الإجمالي")))
+            r.cell(date_col)
+                .is_some_and(|c| matches!(c.value(sst), CellValue::Str(t) if t.trim().starts_with("الإجمالي")))
         });
-        let end_row = match totals {
-            Some(t) => t.r - 1,
-            None => doc.rows.last().map(|r| r.r).unwrap_or(header_row),
-        };
         let net_col = cols.get(&Role::Net).copied();
-        let templates: Vec<u32> = doc
-            .rows
-            .iter()
-            .filter(|r| r.r > header_row && r.r <= end_row)
-            .filter(|r| match net_col {
-                Some(c) => r.cell(c).is_some_and(|c| c.f.is_some()),
-                None => true,
-            })
-            .map(|r| r.r)
-            .collect();
+        let is_template = |r: &Row| match net_col {
+            Some(c) => r.cell(c).is_some_and(|c| c.f.is_some()),
+            None => true,
+        };
+        // v2 has no totals block: the data area ends at the last template row, so whatever the
+        // owner writes below the table is not part of it.
+        let last_template = || doc.rows.iter().rev().find(|r| r.r > header_row && is_template(r)).map(|r| r.r);
+        let end_row = match (totals, layout) {
+            (Some(t), _) => t.r - 1,
+            (None, LedgerLayout::V2) => last_template().unwrap_or(header_row),
+            (None, LedgerLayout::Legacy) => doc.rows.last().map(|r| r.r).unwrap_or(header_row),
+        };
+        let templates: Vec<u32> =
+            doc.rows.iter().filter(|r| r.r > header_row && r.r <= end_row && is_template(r)).map(|r| r.r).collect();
+        let col_styles = if layout == LedgerLayout::V2 { col_styles(&doc.xml) } else { HashMap::new() };
         let mut sheet = LSheet {
             name,
             path,
@@ -1059,6 +1083,7 @@ impl LSheet {
             layout,
             header_row,
             template_set: templates.iter().copied().collect(),
+            col_styles,
             templates,
             end_row,
             currency: String::new(),
@@ -1092,7 +1117,11 @@ impl LSheet {
         let by_format = || {
             let col = sheet.cols.get(&Role::Full).or_else(|| sheet.cols.get(&Role::Value))?;
             let row = sheet.templates.first().copied()?;
-            let s = sheet.row(row)?.cell(*col)?.s? as usize;
+            let s = sheet
+                .row(row)
+                .and_then(|r| r.cell(*col))
+                .and_then(|c| c.s)
+                .or_else(|| sheet.col_styles.get(col).copied())? as usize;
             let code = styles.fmt_code(styles.xf_num_fmt(s))?;
             currency_from_format(&code).map(str::to_string)
         };
@@ -1244,6 +1273,163 @@ fn sheet_view(s: &LSheet, txn_ids: &HashMap<String, i64>) -> (Vec<LedgerRow>, Ac
     (rows, acc)
 }
 
+/// The rate column of a v2 row sent to a customer's ledger (PLAN §5): empty means the file's
+/// rate (`M1`); the program writes it only when the commission of the transaction, assigned to
+/// that customer, differs from it. A fixed commission is written as its exact share of the value,
+/// so the file's own formula gives back the fixed amount without the formula cell being touched.
+fn row_rate(
+    layout: LedgerLayout,
+    s: &LSheet,
+    file_customer: Option<i64>,
+    t: &Transaction,
+    value_minor: Option<i64>,
+    warnings: &mut Vec<String>,
+) -> Option<f64> {
+    if layout != LedgerLayout::V2 || !s.cols.contains_key(&Role::Rate) {
+        return None;
+    }
+    let customer = file_customer?;
+    if t.customer.as_ref().map(|c| c.id) != Some(customer) {
+        return None;
+    }
+    let file_bps = s.rate.map(|r| (r * 10_000.0).round() as i64);
+    match t.commission_mode? {
+        CommissionMode::Percent => {
+            let bps = t.commission_bps?;
+            (Some(bps) != file_bps).then_some(bps as f64 / 10_000.0)
+        }
+        CommissionMode::Fixed => {
+            let c = t.commission_minor?;
+            match value_minor {
+                Some(v) if v != 0 => {
+                    let rate = c as f64 / v as f64;
+                    (Some(rate) != s.rate).then_some(rate)
+                }
+                _ => {
+                    warnings.push(format!(
+                        "عمولة ثابتة {} — اكتبها بعد إدخال القيمة بالدولار",
+                        format_amount(c, &t.currency)
+                    ));
+                    None
+                }
+            }
+        }
+    }
+}
+
+/// Every sheet with its rows and numbers, and the file's total (the sheets valued in USD, or
+/// in the first sheet's currency when none is).
+fn book_view(book: &Book, txn_ids: &HashMap<String, i64>) -> (Vec<LedgerSheet>, LedgerStats) {
+    let total_currency = book
+        .sheets
+        .iter()
+        .map(|s| s.value_currency.clone())
+        .find(|c| c == "USD")
+        .or_else(|| book.sheets.first().map(|s| s.value_currency.clone()))
+        .unwrap_or_else(|| "USD".into());
+    let mut total = Acc::default();
+    let mut sheets = vec![];
+    for s in &book.sheets {
+        let (rows, acc) = sheet_view(s, txn_ids);
+        if s.value_currency == total_currency {
+            total.add(&acc);
+        }
+        sheets.push(LedgerSheet {
+            name: s.name.clone(),
+            currency: s.currency.clone(),
+            value_currency: s.value_currency.clone(),
+            used: s.rows.len() as i64,
+            capacity: s.templates.len() as i64,
+            rows,
+            stats: acc.stats(&s.value_currency),
+        });
+    }
+    (sheets, total.stats(&total_currency))
+}
+
+/// The cells of a row copied from another ledger into a v2 sheet (`ledger_file_convert`): every
+/// literal value by column name, the merged legacy status split into type + status, a date the
+/// engine understood as a real date (anything else kept as it was). Formula columns are skipped
+/// by the writer itself.
+fn copy_cells(src: &LSheet, sst: &[String], d: &RowData) -> Vec<(Role, W)> {
+    let mut out: Vec<(Role, W)> = vec![];
+    let mut roles: Vec<Role> = src.cols.keys().copied().collect();
+    roles.sort();
+    for role in roles {
+        if matches!(
+            role,
+            Role::Kind
+                | Role::Status
+                | Role::Match
+                | Role::Date
+                | Role::SentFlag
+                | Role::Commission
+                | Role::Net
+                | Role::Balance
+                | Role::ExchangeRate
+        ) {
+            continue;
+        }
+        match src.literal(sst, d.r, role) {
+            CellValue::Empty => {}
+            CellValue::Num(n) => out.push((role, W::Num(n))),
+            CellValue::Str(t) | CellValue::Other(t) => {
+                if !t.is_empty() {
+                    out.push((role, W::Str(t)));
+                }
+            }
+        }
+    }
+    match (d.date, src.literal(sst, d.r, Role::Date)) {
+        (Some(date), _) => out.push((Role::Date, W::Date(date))),
+        (None, CellValue::Num(n)) => out.push((Role::Date, W::Num(n))),
+        (None, CellValue::Str(t) | CellValue::Other(t)) if !t.is_empty() => out.push((Role::Date, W::Str(t))),
+        _ => {}
+    }
+    // Type and status: a status the engine does not know is kept as typed (it reads the same).
+    out.push((Role::Kind, W::Str(d.kind.label_ar().into())));
+    let status_text = src.text(sst, d.r, Role::Status);
+    let status = match (d.kind, d.status) {
+        (LedgerKind::Transfer, Some(st)) => W::Str(st.label_ar().into()),
+        (LedgerKind::Transfer, None) => match status_text {
+            Some(t) if parse_kind(&t).is_none() => W::Str(t),
+            _ => W::Blank,
+        },
+        _ => W::Blank,
+    };
+    out.push((Role::Status, status));
+    let matched = match (d.matched, src.text(sst, d.r, Role::Match)) {
+        (Some(m), _) => W::Str(m.label_ar().into()),
+        (None, Some(t)) => W::Str(t),
+        (None, None) => W::Blank,
+    };
+    out.push((Role::Match, matched));
+    out
+}
+
+/// Sheets of the v2 file that replaces `book` (same names and currencies).
+fn specs_of(book: &Book) -> AppResult<Vec<ledger_v2::SheetSpec>> {
+    book.sheets
+        .iter()
+        .map(|s| {
+            if ledger_v2::money_format(&s.currency).is_none() {
+                return Err(AppError::new(
+                    ErrorCode::ExcelLayout,
+                    format!("لا أستطيع إنشاء ورقة بعملة {} في الشكل الجديد", s.currency),
+                ));
+            }
+            Ok(ledger_v2::SheetSpec { name: s.name.clone(), currency: s.currency.clone(), exchange: s.is_exchange() })
+        })
+        .collect()
+}
+
+/// "#" and PayPal id of a row, to check an upgrade kept every row in its place.
+type SeqAndId = (Option<i64>, Option<String>);
+
+fn path_taken() -> AppError {
+    AppError::new(ErrorCode::Duplicate, "يوجد ملف بهذا الاسم في هذا المجلد؛ اختر اسماً آخر").with_field("path")
+}
+
 // ===== Database =====
 
 struct FileRec {
@@ -1323,6 +1509,8 @@ struct Planned {
     value_minor: Option<i64>,
     warnings: Vec<String>,
     mailbox_email: Option<String>,
+    /// v2 file of the transaction's customer: the row's own rate when it differs from the file's.
+    rate: Option<f64>,
 }
 
 struct SendPlan {
@@ -1373,14 +1561,15 @@ impl Core {
     /// Build, verify with an independent reader, then save (`.previous.xlsx`, temp + rename).
     /// Returns the file as written, read back.
     fn ledger_save(&self, path: &str, book: Book, verify: impl FnOnce(&Book) -> Result<(), String>) -> AppResult<Book> {
-        let names: Vec<String> = book.sheets.iter().map(|s| s.name.clone()).collect();
+        // Sheets left alone are copied byte for byte; the independent reader checks the others.
+        let names: Vec<String> = book.sheets.iter().filter(|s| !s.edits.is_empty()).map(|s| s.name.clone()).collect();
         let bytes = book.finish()?;
         let check = Book::open(bytes.clone()).map_err(|e| export_failed(format!("self-check: {}", e.message_ar)))?;
         verify(&check).map_err(|e| export_failed(format!("self-check: {e}")))?;
         {
             use calamine::{Reader, Xlsx};
-            let mut wb: Xlsx<_> =
-                Xlsx::new(std::io::Cursor::new(bytes.clone())).map_err(|e| export_failed(format!("self-check: {e}")))?;
+            let mut wb: Xlsx<_> = Xlsx::new(std::io::Cursor::new(bytes.clone()))
+                .map_err(|e| export_failed(format!("self-check: {e}")))?;
             for n in &names {
                 wb.worksheet_range(n).map_err(|e| export_failed(format!("self-check {n}: {e}")))?;
             }
@@ -1389,13 +1578,16 @@ impl Core {
             return Err(e);
         }
         let p = Path::new(path);
-        keep_previous(p)?;
+        if p.exists() {
+            keep_previous(p)?;
+        }
         save_atomic(&bytes, p)?;
         Ok(check)
     }
 
     fn txn_ids_by_paypal(&self, book: &Book) -> AppResult<HashMap<String, i64>> {
-        let ids: Vec<String> = book.sheets.iter().flat_map(|s| s.rows.iter().filter_map(|d| d.txn_id.clone())).collect();
+        let ids: Vec<String> =
+            book.sheets.iter().flat_map(|s| s.rows.iter().filter_map(|d| d.txn_id.clone())).collect();
         if ids.is_empty() {
             return Ok(HashMap::new());
         }
@@ -1432,20 +1624,32 @@ impl Core {
         if !Path::new(&path).is_file() {
             return Err(AppError::new(ErrorCode::NotFound, "الملف غير موجود").with_field("path"));
         }
-        {
-            let conn = self.conn();
-            if let Some(l) = conn
-                .query_row("SELECT label FROM ledger_files WHERE path = ?1", params![path], |r| r.get::<_, String>(0))
-                .optional()?
-            {
-                return Err(AppError::new(ErrorCode::Duplicate, format!("هذا الملف مربوط أصلاً باسم «{l}»"))
-                    .with_field("path"));
-            }
-            if let Some(c) = customer_id {
-                customer_ref(&conn, c)?;
-            }
-        }
+        self.ledger_check_new(&path, customer_id)?;
         let book = Book::open(read_bytes(&path)?)?;
+        let id = self.ledger_insert(&path, label, customer_id, "ledger_file.link")?;
+        self.ledger_refresh(id, &book, false)?;
+        self.ledger_file_get(id)
+    }
+
+    /// Path checks shared by link and create: not registered yet; the customer exists.
+    fn ledger_check_new(&self, path: &str, customer_id: Option<i64>) -> AppResult<()> {
+        let conn = self.conn();
+        if let Some(l) = conn
+            .query_row("SELECT label FROM ledger_files WHERE path = ?1", params![path], |r| r.get::<_, String>(0))
+            .optional()?
+        {
+            return Err(
+                AppError::new(ErrorCode::Duplicate, format!("هذا الملف مربوط أصلاً باسم «{l}»")).with_field("path")
+            );
+        }
+        if let Some(c) = customer_id {
+            customer_ref(&conn, c)?;
+        }
+        Ok(())
+    }
+
+    /// Add a file to the registry (the first one becomes the default).
+    fn ledger_insert(&self, path: &str, label: Option<&str>, customer_id: Option<i64>, action: &str) -> AppResult<i64> {
         let label = label
             .map(str::trim)
             .filter(|l| !l.is_empty())
@@ -1453,8 +1657,8 @@ impl Core {
             .or_else(|| Path::new(&path).file_stem().map(|s| s.to_string_lossy().to_string()))
             .unwrap_or_else(|| "دفتر Excel".into());
         let now = self.now_iso();
-        let id = {
-            let conn = self.conn();
+        let conn = self.conn();
+        {
             let has_default: bool =
                 conn.query_row("SELECT EXISTS(SELECT 1 FROM ledger_files WHERE is_default = 1)", [], |r| r.get(0))?;
             conn.execute(
@@ -1468,12 +1672,176 @@ impl Core {
                     e.into()
                 }
             })?;
-            let id = conn.last_insert_rowid();
-            crate::audit::log(&conn, &now, "ledger_file.link", "ledger_file", Some(id), serde_json::json!({ "path": path }))?;
-            id
+        }
+        let id = conn.last_insert_rowid();
+        crate::audit::log(&conn, &now, action, "ledger_file", Some(id), serde_json::json!({ "path": path }))?;
+        Ok(id)
+    }
+
+    /// A new ledger in the v2 layout (PLAN §5). With `carry_from_file_id`, its first row is a
+    /// carried balance equal to what remains in that file.
+    pub fn ledger_file_create(
+        &self,
+        path: &str,
+        label: Option<&str>,
+        customer_id: Option<i64>,
+        commission_bps: i64,
+        carry_from_file_id: Option<i64>,
+    ) -> AppResult<LedgerFile> {
+        if !(0..=10_000).contains(&commission_bps) {
+            return Err(AppError::validation("commissionBps", "النسبة بين 0% و100%"));
+        }
+        let path = validate_xlsx_path(path)?;
+        if Path::new(&path).exists() {
+            return Err(path_taken());
+        }
+        self.ledger_check_new(&path, customer_id)?;
+        let _w = self.excel_write.lock().unwrap_or_else(|e| e.into_inner());
+        let carry = match carry_from_file_id {
+            Some(id) => {
+                let from = file_rec(&self.conn(), id)?;
+                let prev = Book::open(read_bytes(&from.path)?)?;
+                let (_, total) = book_view(&prev, &HashMap::new());
+                Some((from.label, total))
+            }
+            None => None,
         };
-        self.ledger_refresh(id, &book, false)?;
+        let title = label.map(str::trim).filter(|l| !l.is_empty()).unwrap_or("دفتر Excel");
+        let bytes = ledger_v2::workbook(&ledger_v2::default_sheets(), commission_bps, title)?;
+        let mut book = Book::open(bytes)?;
+        let mut expect: Option<(String, u32)> = None;
+        if let Some((from, total)) = &carry {
+            let si = book
+                .sheets
+                .iter()
+                .position(|s| s.value_currency == total.currency && !s.is_exchange())
+                .or_else(|| book.sheets.iter().position(|s| s.value_currency == total.currency))
+                .ok_or_else(|| export_failed("no sheet for the carried balance"))?;
+            let row = *book.sheets[si].templates.first().ok_or_else(|| full(&book.sheets[si].name))?;
+            let cells = vec![
+                (Role::Seq, W::Num(1.0)),
+                (Role::Date, W::Date(self.clock.today())),
+                (Role::Name, W::Str(format!("رصيد مُرحّل من «{from}»"))),
+                (Role::Value, W::Num(num(total.remaining_minor, &total.currency))),
+                (Role::Kind, W::Str(LedgerKind::Carried.label_ar().into())),
+                (Role::Status, W::Blank),
+                (Role::Description, W::Str(LedgerKind::Carried.label_ar().into())),
+            ];
+            let Book { styles, sheets, date1904, .. } = &mut book;
+            let mut fitter = Fitter::new(styles);
+            for (role, v) in &cells {
+                sheets[si].write(&mut fitter, *date1904, row, *role, v);
+            }
+            expect = Some((sheets[si].name.clone(), row));
+        }
+        let remaining = carry.as_ref().map(|(_, t)| t.remaining_minor);
+        let saved = self.ledger_save(&path, book, |b| {
+            if b.layout != LedgerLayout::V2 {
+                return Err("not v2".into());
+            }
+            if let Some((sheet, row)) = &expect {
+                let s = b.sheets.iter().find(|s| &s.name == sheet).ok_or("sheet missing")?;
+                let d = s.used_row(*row).ok_or("carried row missing")?;
+                let got = d.value.map(|v| to_minor(v, &s.value_currency));
+                if d.kind != LedgerKind::Carried || got != remaining {
+                    return Err(format!("carried row: {:?} {got:?}", d.kind));
+                }
+            }
+            Ok(())
+        })?;
+        let id = self.ledger_insert(&path, label, customer_id, "ledger_file.create")?;
+        self.ledger_refresh(id, &saved, true)?;
         self.ledger_file_get(id)
+    }
+
+    /// «ترقية الملف»: a new v2 file at `path` holding every row of the legacy file, in the same
+    /// order and with the same numbers. It takes the old file's place in the registry (same id,
+    /// label, customer, default); the old file stays on disk as it is.
+    pub fn ledger_file_convert(&self, file_id: i64, path: &str) -> AppResult<LedgerFile> {
+        let path = validate_xlsx_path(path)?;
+        let _w = self.excel_write.lock().unwrap_or_else(|e| e.into_inner());
+        let old = file_rec(&self.conn(), file_id)?;
+        if Path::new(&path).exists() {
+            return Err(path_taken());
+        }
+        let taken: bool =
+            self.conn()
+                .query_row("SELECT EXISTS(SELECT 1 FROM ledger_files WHERE path = ?1)", params![path], |r| r.get(0))?;
+        if taken {
+            return Err(AppError::new(ErrorCode::Duplicate, "هذا المسار مربوط أصلاً بملف آخر").with_field("path"));
+        }
+        let src = Book::open(read_bytes(&old.path)?)?;
+        if src.layout == LedgerLayout::V2 {
+            return Err(AppError::validation("fileId", "هذا الملف بالشكل الجديد أصلاً"));
+        }
+        let rate = src.rate_bps().unwrap_or(0);
+        let bytes = ledger_v2::workbook(&specs_of(&src)?, rate, &old.label)?;
+        let mut book = Book::open(bytes)?;
+        {
+            let Book { styles, sheets, date1904, .. } = &mut book;
+            let mut fitter = Fitter::new(styles);
+            for from in &src.sheets {
+                let to =
+                    sheets.iter_mut().find(|s| s.name == from.name).ok_or_else(|| export_failed("sheet missing"))?;
+                if from.rows.len() > to.templates.len() {
+                    return Err(full(&to.name));
+                }
+                let rows: Vec<u32> = to.templates.clone();
+                for (d, row) in from.rows.iter().zip(rows) {
+                    for (role, v) in copy_cells(from, &src.sst, d) {
+                        to.write(&mut fitter, *date1904, row, role, &v);
+                    }
+                }
+            }
+        }
+        let (before, before_total) = book_view(&src, &HashMap::new());
+        let order: Vec<(String, Vec<SeqAndId>)> = src
+            .sheets
+            .iter()
+            .map(|s| (s.name.clone(), s.rows.iter().map(|d| (d.seq, d.txn_id.clone())).collect()))
+            .collect();
+        let saved = self.ledger_save(&path, book, |b| {
+            if b.layout != LedgerLayout::V2 {
+                return Err("not v2".into());
+            }
+            for (name, rows) in &order {
+                let s = b.sheets.iter().find(|s| &s.name == name).ok_or("sheet missing")?;
+                let got: Vec<SeqAndId> = s.rows.iter().map(|d| (d.seq, d.txn_id.clone())).collect();
+                if &got != rows {
+                    return Err(format!("{name}: rows differ"));
+                }
+            }
+            let (after, after_total) = book_view(b, &HashMap::new());
+            for (x, y) in before.iter().zip(&after) {
+                if x.stats != y.stats {
+                    return Err(format!("{}: numbers differ", x.name));
+                }
+            }
+            if before_total != after_total {
+                return Err("totals differ".into());
+            }
+            Ok(())
+        })?;
+        {
+            let conn = self.conn();
+            conn.execute("UPDATE ledger_files SET path = ?1 WHERE id = ?2", params![path, file_id]).map_err(|e| {
+                if is_unique_violation(&e) {
+                    AppError::new(ErrorCode::Duplicate, "هذا المسار مربوط أصلاً بملف آخر").with_field("path")
+                } else {
+                    e.into()
+                }
+            })?;
+            crate::audit::log(
+                &conn,
+                &self.now_iso(),
+                "ledger_file.convert",
+                "ledger_file",
+                Some(file_id),
+                serde_json::json!({ "from": old.path, "to": path }),
+            )?;
+        }
+        self.ledger_refresh(file_id, &saved, true)?;
+        self.ledger_file_get(file_id)
     }
 
     pub fn ledger_file_update(&self, file_id: i64, patch: &LedgerFilePatch) -> AppResult<LedgerFile> {
@@ -1544,7 +1912,10 @@ impl Core {
             wrote += 1;
         }
         if wrote == 0 {
-            return Err(AppError::new(ErrorCode::ExcelLayout, "خلية نسبة العمولة (M1) معادلة في كل الأوراق؛ عدّلها في Excel"));
+            return Err(AppError::new(
+                ErrorCode::ExcelLayout,
+                "خلية نسبة العمولة (M1) معادلة في كل الأوراق؛ عدّلها في Excel",
+            ));
         }
         let saved = self.ledger_save(&path, book, |b| {
             let got = b.rate_bps();
@@ -1566,36 +1937,13 @@ impl Core {
         let book = Book::open(read_bytes(&path)?)?;
         self.ledger_refresh(file_id, &book, false)?;
         let ids = self.txn_ids_by_paypal(&book)?;
-        let total_currency = book
-            .sheets
-            .iter()
-            .map(|s| s.value_currency.clone())
-            .find(|c| c == "USD")
-            .or_else(|| book.sheets.first().map(|s| s.value_currency.clone()))
-            .unwrap_or_else(|| "USD".into());
-        let mut total = Acc::default();
-        let mut sheets = vec![];
-        for s in &book.sheets {
-            let (rows, acc) = sheet_view(s, &ids);
-            if s.value_currency == total_currency {
-                total.add(&acc);
-            }
-            sheets.push(LedgerSheet {
-                name: s.name.clone(),
-                currency: s.currency.clone(),
-                value_currency: s.value_currency.clone(),
-                used: s.rows.len() as i64,
-                capacity: s.templates.len() as i64,
-                rows,
-                stats: acc.stats(&s.value_currency),
-            });
-        }
-        Ok(LedgerFileView { file: self.ledger_file_get(file_id)?, sheets, total: total.stats(&total_currency) })
+        let (sheets, total) = book_view(&book, &ids);
+        Ok(LedgerFileView { file: self.ledger_file_get(file_id)?, sheets, total })
     }
 
     // ----- sending -----
 
-    fn plan_send(&self, book: &Book, txn_ids: &[i64]) -> AppResult<SendPlan> {
+    fn plan_send(&self, book: &Book, txn_ids: &[i64], file_customer: Option<i64>) -> AppResult<SendPlan> {
         let mut in_file: HashMap<String, (String, Option<i64>)> = HashMap::new();
         for (id, sheet, seq) in book.paypal_ids() {
             in_file.entry(id).or_insert((sheet, seq));
@@ -1612,7 +1960,8 @@ impl Core {
                 continue;
             }
             let Ok(t) = get_dto(&conn, id) else {
-                plan.not_allowed.push(LedgerNotAllowed { txn_id: id, reason_ar: "المعاملة غير موجودة".into() });
+                plan.not_allowed
+                    .push(LedgerNotAllowed { txn_id: id, reason_ar: "المعاملة غير موجودة".into() });
                 continue;
             };
             if let Some((sheet, seq)) = in_file.get(&t.paypal_txn_id) {
@@ -1666,6 +2015,7 @@ impl Core {
                 .clone()
                 .filter(|n| !n.trim().is_empty())
                 .or_else(|| t.payer_email.clone().filter(|e| !e.trim().is_empty()));
+            let rate = row_rate(book.layout, s, file_customer, &t, value_minor, &mut warnings);
             plan.add.push(Planned {
                 date: self.local_date(&t.occurred_at),
                 txn: t,
@@ -1677,6 +2027,7 @@ impl Core {
                 value_minor,
                 warnings,
                 mailbox_email,
+                rate,
             });
         }
         plan.free_after = book
@@ -1692,7 +2043,8 @@ impl Core {
     pub fn ledger_send_preview(&self, file_id: i64, txn_ids: &[i64]) -> AppResult<LedgerSendPreview> {
         let path = self.ledger_path(file_id)?;
         let book = Book::open(read_bytes(&path)?)?;
-        let plan = self.plan_send(&book, txn_ids)?;
+        let customer = file_rec(&self.conn(), file_id)?.customer_id;
+        let plan = self.plan_send(&book, txn_ids, customer)?;
         let to_add = plan
             .add
             .iter()
@@ -1723,22 +2075,19 @@ impl Core {
         let _w = self.excel_write.lock().unwrap_or_else(|e| e.into_inner());
         let path = self.ledger_path(file_id)?;
         let mut book = Book::open(read_bytes(&path)?)?;
-        let plan = self.plan_send(&book, txn_ids)?;
+        let customer = file_rec(&self.conn(), file_id)?.customer_id;
+        let plan = self.plan_send(&book, txn_ids, customer)?;
         if let Some(sheet) = plan.full.first() {
             return Err(full(sheet));
         }
         if plan.add.is_empty() {
-            if plan.duplicates.is_empty() {
-                let reason =
-                    plan.not_allowed.first().map(|n| n.reason_ar.clone()).unwrap_or_else(|| "لا شيء للإرسال".into());
-                return Err(AppError::validation("txnIds", reason));
-            }
-            return Ok(LedgerSent {
-                path,
-                added: 0,
-                skipped_duplicates: plan.duplicates.len() as i64,
-                sheets: vec![],
-            });
+            // Nothing left after the duplicates and the refused ones: nothing is written.
+            let reason = match plan.not_allowed.first() {
+                Some(n) => n.reason_ar.clone(),
+                None if !plan.duplicates.is_empty() => "كل المعاملات المحددة موجودة أصلاً في هذا الملف".into(),
+                None => "لا شيء للإرسال".into(),
+            };
+            return Err(AppError::validation("txnIds", reason));
         }
         let layout_kind = book.layout;
         let Book { styles, sheets, date1904, .. } = &mut book;
@@ -1800,6 +2149,9 @@ impl Core {
             if let Some(m) = &p.mailbox_email {
                 cells.push((Role::RecipientEmail, W::Str(m.clone())));
             }
+            if let Some(r) = p.rate {
+                cells.push((Role::Rate, W::Num(r)));
+            }
             for (role, v) in &cells {
                 s.write(&mut fitter, date1904, p.row, *role, v);
             }
@@ -1808,11 +2160,8 @@ impl Core {
             }
         }
         drop(fitter);
-        let expect: Vec<(String, u32, String)> = plan
-            .add
-            .iter()
-            .map(|p| (book.sheets[p.sheet].name.clone(), p.row, p.txn.paypal_txn_id.clone()))
-            .collect();
+        let expect: Vec<(String, u32, String)> =
+            plan.add.iter().map(|p| (book.sheets[p.sheet].name.clone(), p.row, p.txn.paypal_txn_id.clone())).collect();
         let saved = self.ledger_save(&path, book, |b| {
             for (sheet, row, id) in &expect {
                 let s = b.sheets.iter().find(|s| &s.name == sheet).ok_or("sheet missing")?;
@@ -1876,10 +2225,8 @@ impl Core {
                 out.push((Role::Date, W::Date(date)));
             }
         }
-        for (field, role, cur) in [
-            ("fullText", Role::Full, &s.currency),
-            ("valueText", Role::Value, &s.value_currency),
-        ] {
+        for (field, role, cur) in [("fullText", Role::Full, &s.currency), ("valueText", Role::Value, &s.value_currency)]
+        {
             let v = if role == Role::Full { text(&input.full_text) } else { text(&input.value_text) };
             if let Some(v) = v {
                 if v.is_empty() {
@@ -1934,7 +2281,8 @@ impl Core {
         if !has(&cells, Role::Date) {
             cells.push((Role::Date, W::Date(self.clock.today())));
         }
-        cells.retain(|(_, v)| !matches!(v, W::Blank));
+        // An empty status clears the template's default («مكتملة») for a payout and the like.
+        cells.retain(|(role, v)| *role == Role::Status || !matches!(v, W::Blank));
         let s = &book.sheets[si];
         let row = *s.free_rows().first().ok_or_else(|| full(&s.name))?;
         cells.push((Role::Seq, W::Num((s.max_seq + 1) as f64)));
@@ -1956,7 +2304,12 @@ impl Core {
     }
 
     /// Change some cells of a row; the row must be as it was read (fingerprint).
-    pub fn ledger_row_update(&self, file_id: i64, rf: &LedgerRowRef, patch: &LedgerRowInput) -> AppResult<LedgerRowRef> {
+    pub fn ledger_row_update(
+        &self,
+        file_id: i64,
+        rf: &LedgerRowRef,
+        patch: &LedgerRowInput,
+    ) -> AppResult<LedgerRowRef> {
         let _w = self.excel_write.lock().unwrap_or_else(|e| e.into_inner());
         let path = self.ledger_path(file_id)?;
         let mut book = Book::open(read_bytes(&path)?)?;

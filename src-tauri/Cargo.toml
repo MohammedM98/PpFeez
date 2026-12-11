@@ -25,6 +25,30 @@ tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
+# The Excel engine parses and rewrites multi-megabyte worksheets on every ledger write
+# (docs/PLAN-excel-ledger.md §6.11: 50 rows in under a second). Debug builds and tests run it
+# optimised too, so they measure what the app does.
+[profile.dev.package.ppfeez-core]
+opt-level = 2
+
+[profile.dev.package.zip]
+opt-level = 2
+
+[profile.dev.package.zlib-rs]
+opt-level = 2
+
+[profile.dev.package.crc32fast]
+opt-level = 2
+
+[profile.dev.package.calamine]
+opt-level = 2
+
+[profile.dev.package.quick-xml]
+opt-level = 2
+
+[profile.dev.package.rust_xlsxwriter]
+opt-level = 2
+
 [profile.release]
 codegen-units = 1
 lto = true
