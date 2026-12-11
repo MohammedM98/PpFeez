@@ -539,8 +539,10 @@ export type LedgerRowInput = {   // إضافة يدوية أو تعديل؛ كل
 // ledger_files(): LedgerFile[]                                                // الافتراضي أولاً
 // ledger_file_link({ path, label?, customerId? }): LedgerFile                 throws excel_layout | duplicate (field 'path') | not_found
 //   أول ملف يُربط يصبح الافتراضي تلقائياً؛ label الافتراضي = اسم الملف
-// ledger_file_create({ path, label?, customerId?, commissionBps, carryFromFileId? }): LedgerFile   // v2 جديد؛ carryFrom => صف «رصيد مُرحّل» (الجلسة 2)
-// ledger_file_convert({ fileId, path }): LedgerFile                           // v2 جديد فيه كل حركات القديم؛ يأخذ مكانه في السجل (الجلسة 2)
+// ledger_file_create({ path, label?, customerId?, commissionBps, carryFromFileId? }): LedgerFile   // v2 جديد؛ carryFrom => صف «رصيد مُرحّل» بقيمة remaining الملف السابق
+//   throws duplicate (field 'path': ملف موجود في هذا المسار أو مربوط أصلاً) | validation (commissionBps) | not_found (carryFromFileId) | file_locked
+// ledger_file_convert({ fileId, path }): LedgerFile                           // v2 جديد فيه كل حركات القديم؛ يأخذ مكانه في السجل (نفس id) والقديم يبقى على القرص
+//   throws duplicate (field 'path') | validation (الملف بالشكل الجديد أصلاً) | ledger_full | file_locked | excel_layout
 // ledger_file_update({ fileId, label?, customerId?: number | null, isDefault?: boolean }): LedgerFile
 //   customerId غائب = بلا تغيير، null = فكّ الربط («ملفي»)، رقم = ربط بالعميل
 // ledger_file_set_rate({ fileId, commissionBps }): LedgerFile                 // يكتب M1 في كل الأوراق
@@ -548,7 +550,7 @@ export type LedgerRowInput = {   // إضافة يدوية أو تعديل؛ كل
 // ledger_view({ fileId }): LedgerFileView                                     throws not_found | excel_layout | file_locked
 // ledger_send_preview({ fileId, txnIds: number[] }): LedgerSendPreview        // txnIds بترتيب التحديد
 // ledger_send({ fileId, txnIds: number[] }): { path: string; added: number; skippedDuplicates: number; sheets: string[] }
-//   txnIds تُكتب بترتيبها تماماً؛ لا ورقة لعملتها ⇒ تُتخطى (كما في notAllowed)؛ لا شيء للإضافة ⇒ validation
+//   txnIds تُكتب بترتيبها تماماً؛ لا ورقة لعملتها ⇒ تُتخطى (كما في notAllowed)؛ لا شيء للإضافة (حتى لو كانت كلها مكررة) ⇒ validation بلا كتابة
 // ledger_row_add({ fileId, sheet, input: LedgerRowInput }): LedgerRowRef
 // ledger_row_update({ fileId, row: LedgerRowRef, patch: LedgerRowInput }): LedgerRowRef   // يعيد البصمة الجديدة
 // ledger_rows_delete({ fileId, rows: LedgerRowRef[] }): { deleted: number }
