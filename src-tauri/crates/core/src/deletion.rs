@@ -563,5 +563,7 @@ fn clear_customer_extras(tx: &Connection, customer: Option<i64>) -> AppResult<()
     ] {
         tx.execute(&format!("DELETE FROM {table} {filter}"), params![customer])?;
     }
+    // SPEC 6.8.7: the customer's Excel ledgers stay registered, as the owner's own files.
+    tx.execute(&format!("UPDATE ledger_files SET customer_id = NULL {filter}"), params![customer])?;
     Ok(())
 }

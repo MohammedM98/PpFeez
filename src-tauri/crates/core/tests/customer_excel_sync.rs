@@ -460,7 +460,7 @@ fn upgrade_from_0_5_0_tracking() {
     let h = open_in(dir);
     let conn = Connection::open(h.core.db_path()).unwrap();
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
-    assert_eq!(version, 10);
+    assert_eq!(version, 11);
     let lines: Vec<(String, String, Option<i64>)> = conn
         .prepare("SELECT line_key, status, source_id FROM customer_excel_items ORDER BY line_key")
         .unwrap()

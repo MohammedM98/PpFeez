@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 
 mod append;
 pub mod customer;
+pub mod ledger;
 pub mod model;
 pub mod statement;
 pub mod xlsx;

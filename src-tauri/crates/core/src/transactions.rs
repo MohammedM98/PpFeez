@@ -173,6 +173,8 @@ pub struct Transaction {
     pub matched: bool,
     /// The (draft or sent) payout covering this transfer.
     pub payout: Option<TxnPayoutRef>,
+    /// SPEC 6.8.7: Excel ledger files whose PayPal id column holds this transaction (mirror).
+    pub ledger_file_ids: Vec<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -218,6 +220,8 @@ pub struct TxnFilter {
     pub kind: Option<TxnType>,
     /// Only these transactions (bulk-approve confirmation totals, SPEC §6.5). Empty or absent: no limit.
     pub ids: Option<Vec<i64>>,
+    /// SPEC 6.8.7: only transactions not (yet) in this Excel ledger file.
+    pub not_in_ledger_file_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
@@ -591,6 +595,13 @@ fn to_dto(conn: &Connection, row: TxnRow) -> AppResult<Transaction> {
     let allowed = allowed_actions_with(&row, payout.is_some());
     let (excel_status, in_customer_excel, changed_after_excel) = crate::excel::customer::txn_flags(conn, &row)?;
     let review_reason_ar = if row.needs_review { row.review_reason.as_deref().map(review_reason_ar) } else { None };
+    let ledger_file_ids = {
+        let mut stmt = conn.prepare_cached(
+            "SELECT file_id FROM ledger_file_rows WHERE paypal_txn_id = ?1 ORDER BY file_id",
+        )?;
+        let ids = stmt.query_map(params![row.paypal_txn_id], |r| r.get(0))?.collect::<Result<Vec<i64>, _>>()?;
+        ids
+    };
     Ok(Transaction {
         id: row.id,
         source: row.source,
@@ -628,6 +639,7 @@ fn to_dto(conn: &Connection, row: TxnRow) -> AppResult<Transaction> {
         customer_seq: row.customer_seq,
         matched: row.matched,
         payout,
+        ledger_file_ids,
     })
 }
 
@@ -1480,6 +1492,13 @@ impl Core {
             // One JSON parameter instead of one per id: no SQLite parameter limit on large selections.
             w.push("t.id IN (SELECT value FROM json_each(?))".into());
             a.push(serde_json::to_string(ids).map_err(AppError::internal)?.into());
+        }
+        if let Some(file_id) = f.not_in_ledger_file_id {
+            w.push(
+                "NOT EXISTS (SELECT 1 FROM ledger_file_rows lr WHERE lr.file_id = ? AND lr.paypal_txn_id = t.paypal_txn_id)"
+                    .into(),
+            );
+            a.push(file_id.into());
         }
         if f.needs_review_only.unwrap_or(false) {
             w.push("t.needs_review = 1".into());

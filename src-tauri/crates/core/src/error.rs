@@ -33,6 +33,10 @@ pub enum ErrorCode {
     ExcelLayout,
     NotDeletable,
     ConfirmMismatch,
+    /// PLAN-excel-ledger: the sheet has no free template row left.
+    LedgerFull,
+    /// PLAN-excel-ledger: the row changed in Excel since it was read (fingerprint mismatch).
+    LedgerChanged,
     Internal,
 }
 
@@ -65,6 +69,8 @@ impl ErrorCode {
             ErrorCode::ExcelLayout => "excel_layout",
             ErrorCode::NotDeletable => "not_deletable",
             ErrorCode::ConfirmMismatch => "confirm_mismatch",
+            ErrorCode::LedgerFull => "ledger_full",
+            ErrorCode::LedgerChanged => "ledger_changed",
             ErrorCode::Internal => "internal",
         }
     }

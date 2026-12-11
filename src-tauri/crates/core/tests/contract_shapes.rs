@@ -67,6 +67,7 @@ const TRANSACTION: &[&str] = &[
     "customerSeq",
     "matched",
     "payout",
+    "ledgerFileIds",
 ];
 const CUSTOMER: &[&str] = &[
     "id",
@@ -784,4 +785,115 @@ fn customer_excel_group() {
     let f = h.core.customer_excel_item_files(c.id, item).unwrap();
     assert_eq!(f.len(), 1);
     assert_keys(&f[0], &["fileId", "label", "path", "exportedAt"]);
+}
+
+#[test]
+fn excel_ledger_group() {
+    use ppfeez_core::excel::ledger::{LedgerFilePatch, LedgerRowInput, LedgerRowRef};
+    const STATS: &[&str] = &[
+        "currency",
+        "grossMinor",
+        "commissionMinor",
+        "netMinor",
+        "paidMinor",
+        "sentMinor",
+        "carriedMinor",
+        "remainingMinor",
+        "transfers",
+        "payouts",
+        "sent",
+        "pending",
+        "failed",
+        "refunded",
+        "unmatched",
+        "missingValue",
+    ];
+    const FILE: &[&str] =
+        &["id", "path", "label", "customer", "isDefault", "exists", "layout", "commissionBps", "rowCount", "updatedAt"];
+    let h = harness();
+    let path = h.dir.path().join("ledger.xlsx");
+    std::fs::copy(
+        [env!("CARGO_MANIFEST_DIR"), "tests", "fixtures", "excel", "ledger_legacy.xlsx"].iter().collect::<std::path::PathBuf>(),
+        &path,
+    )
+    .unwrap();
+    let c = h.customer("Ali", 300);
+    let file = h.core.ledger_file_link(&path.display().to_string(), None, Some(c.id)).unwrap();
+    let fv = assert_keys(&file, FILE);
+    assert_eq!(fv["layout"], json!("legacy"));
+    assert_eq!(keys(&fv["customer"]), set(&["id", "name"]));
+    assert_keys(&h.core.ledger_files().unwrap()[0], FILE);
+
+    let view = h.core.ledger_view(file.id).unwrap();
+    let vv = assert_keys(&view, &["file", "sheets", "total"]);
+    assert_eq!(keys(&vv["total"]), set(STATS));
+    let sv = &vv["sheets"][0];
+    assert_eq!(keys(sv), set(&["name", "currency", "valueCurrency", "used", "capacity", "rows", "stats"]));
+    assert_eq!(keys(&sv["stats"]), set(STATS));
+    let rv = &sv["rows"][0];
+    assert_eq!(
+        keys(rv),
+        set(&[
+            "sheet",
+            "row",
+            "fingerprint",
+            "seq",
+            "date",
+            "dateText",
+            "name",
+            "kind",
+            "status",
+            "match",
+            "fullMinor",
+            "valueMinor",
+            "commissionBps",
+            "commissionMinor",
+            "netMinor",
+            "balanceMinor",
+            "notes",
+            "description",
+            "paypalTxnId",
+            "payerEmail",
+            "method",
+            "network",
+            "payoutRef",
+            "wallet",
+            "txnId",
+        ])
+    );
+    assert_eq!((rv["kind"].clone(), rv["status"].clone(), rv["match"].clone()), (json!("transfer"), json!("completed"), json!("matched")));
+
+    let input: ManualTxnInput = serde_json::from_value(json!({
+        "occurredAt": "2026-12-01 10:30", "currency": "USD", "grossText": "10.00", "feeText": "1", "paypalTxnId": "SHAPE000000000001"
+    }))
+    .unwrap();
+    let t = h.core.txn_create_manual(input).unwrap();
+    let p = h.core.ledger_send_preview(file.id, &[t.id]).unwrap();
+    let pv = assert_keys(&p, &["file", "toAdd", "duplicates", "notAllowed", "freeAfter"]);
+    assert_eq!(
+        keys(&pv["toAdd"][0]),
+        set(&["txnId", "sheet", "seq", "date", "name", "fullMinor", "valueMinor", "currency", "warnings"])
+    );
+    assert_eq!(keys(&pv["freeAfter"][0]), set(&["sheet", "free"]));
+    assert_keys(&h.core.ledger_send(file.id, &[t.id]).unwrap(), &["path", "added", "skippedDuplicates", "sheets"]);
+    let p = h.core.ledger_send_preview(file.id, &[t.id]).unwrap();
+    let pv = serde_json::to_value(&p).unwrap();
+    assert_eq!(keys(&pv["duplicates"][0]), set(&["txnId", "sheet", "seq"]));
+
+    // Inputs in the contract's JSON shape.
+    let row: LedgerRowRef = serde_json::from_value(rv.clone()).unwrap();
+    let patch: LedgerRowInput = serde_json::from_value(json!({
+        "kind": "transfer", "status": "pending", "match": "unmatched", "date": "2026-12-01", "name": "x",
+        "fullText": "1", "valueText": "1", "notes": "", "description": "d", "method": "m", "network": "n",
+        "payoutRef": "r", "wallet": "w"
+    }))
+    .unwrap();
+    let r = h.core.ledger_row_update(file.id, &row, &patch).unwrap();
+    assert_keys(&r, &["sheet", "row", "fingerprint"]);
+    assert_keys(&h.core.ledger_rows_delete(file.id, &[r]).unwrap(), &["deleted"]);
+    let patch: LedgerFilePatch = serde_json::from_value(json!({ "label": "x", "customerId": null, "isDefault": true })).unwrap();
+    assert_keys(&h.core.ledger_file_update(file.id, &patch).unwrap(), FILE);
+    let f: TxnFilter = serde_json::from_value(json!({ "notInLedgerFileId": file.id })).unwrap();
+    let list = h.core.txn_list(&f, TxnSort::default(), 1, 50).unwrap();
+    assert!(list.items.iter().all(|x| x.id != t.id));
 }
