@@ -19,7 +19,7 @@ use chrono::NaiveDate;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 pub const PROP_CUSTOMER: &str = "PpFeezCustomerId";
@@ -990,8 +990,10 @@ fn rev_target(conn: &Connection, customer_id: i64, path: &str, t: &Track) -> App
 enum Order {
     /// Automatic sync: the order the events happened.
     Events,
-    /// A group (manual add, "send unexported"): the statement's order.
+    /// "Send unexported": the statement's order.
     Statement,
+    /// A manual add (PLAN-excel-ledger Q15): exactly the order the items were selected in.
+    Selection,
 }
 
 #[derive(Debug, Default)]
@@ -1019,7 +1021,7 @@ impl Core {
         &self,
         customer_id: i64,
         target: Option<&str>,
-        only: Option<&HashSet<String>>,
+        only: Option<&[String]>,
         order: Order,
     ) -> AppResult<WriteResult> {
         let _writer = self.excel_write.lock().unwrap_or_else(|e| e.into_inner());
@@ -1062,8 +1064,14 @@ impl Core {
             return Ok(WriteResult::default());
         }
         let mut idx: Vec<usize> = (0..lines.len()).collect();
-        if order == Order::Statement {
-            idx.sort_by_key(|&i| lines[i].order);
+        match order {
+            Order::Events => {}
+            Order::Statement => idx.sort_by_key(|&i| lines[i].order),
+            Order::Selection => {
+                let pos: HashMap<&str, usize> =
+                    only.unwrap_or_default().iter().enumerate().map(|(i, k)| (k.as_str(), i)).collect();
+                idx.sort_by_key(|&i| pos.get(tracks[i].line_key.as_str()).copied().unwrap_or(usize::MAX));
+            }
         }
         let result = self.write_lines(customer_id, &link.path, &customer, idx.iter().map(|&i| &lines[i]).collect());
         let conn = self.conn();
@@ -1489,6 +1497,7 @@ impl Core {
         customer_id: i64,
         path: &str,
         items: &[ItemRef],
+        order: Order,
     ) -> AppResult<(Vec<Resolved>, Vec<NotAllowed>)> {
         let mut ok = vec![];
         let mut bad = vec![];
@@ -1586,7 +1595,9 @@ impl Core {
                 ItemKind::Reversal => bad.push(refuse("نوع غير مدعوم")),
             }
         }
-        ok.sort_by_key(|r| r.2.order);
+        if order == Order::Statement {
+            ok.sort_by_key(|r| r.2.order);
+        }
         Ok((ok, bad))
     }
 
@@ -1600,7 +1611,7 @@ impl Core {
         let path = self.target_path(customer_id, file_id)?;
         let (resolved, not_allowed) = {
             let conn = self.conn();
-            self.resolve_items(&conn, customer_id, &path, items)?
+            self.resolve_items(&conn, customer_id, &path, items, Order::Selection)?
         };
         let mut currencies: Vec<String> = resolved.iter().map(|r| r.2.currency.clone()).collect();
         currencies.sort();
@@ -1627,18 +1638,20 @@ impl Core {
         Ok(CustomerExcelPreview { to_add, duplicates, not_allowed, older_than_last_row: older })
     }
 
-    /// Queue the given items (tracked or not) as pending lines of the linked file.
+    /// Queue the given items (tracked or not) as pending lines of the linked file; returns their
+    /// line keys in `order`.
     fn queue_items(
         &self,
         customer_id: i64,
         path: &str,
         items: &[ItemRef],
-    ) -> AppResult<(HashSet<String>, Vec<NotAllowed>, i64)> {
+        order: Order,
+    ) -> AppResult<(Vec<String>, Vec<NotAllowed>, i64)> {
         let now = self.now_iso();
         let conn = self.conn();
-        let (resolved, not_allowed) = self.resolve_items(&conn, customer_id, path, items)?;
+        let (resolved, not_allowed) = self.resolve_items(&conn, customer_id, path, items, order)?;
         let tx = conn.unchecked_transaction()?;
-        let mut keys = HashSet::new();
+        let mut keys: Vec<String> = vec![];
         // Lines covered by the file's carried balance are already in it (as that balance).
         for (it, source, line, _) in resolved.iter().filter(|r| !is_carried(&r.2.key)) {
             let q = Queued {
@@ -1650,14 +1663,17 @@ impl Core {
                 data: None,
             };
             queue_row(&tx, &now, customer_id, path, q)?;
-            keys.insert(line.key.clone());
+            if !keys.contains(&line.key) {
+                keys.push(line.key.clone());
+            }
         }
         tx.commit()?;
         let carried = resolved.iter().filter(|r| is_carried(&r.2.key)).count() as i64;
         Ok((keys, not_allowed, carried))
     }
 
-    /// Add items to the linked statement (statement order); lines already in the file are skipped.
+    /// Add items to the linked statement in the order received (selection order, Q15); lines
+    /// already in the file are skipped.
     pub fn customer_excel_add(
         &self,
         customer_id: i64,
@@ -1665,12 +1681,12 @@ impl Core {
         file_id: Option<i64>,
     ) -> AppResult<CustomerExcelAdded> {
         let path = self.target_path(customer_id, file_id)?;
-        let (keys, not_allowed, carried) = self.queue_items(customer_id, &path, items)?;
+        let (keys, not_allowed, carried) = self.queue_items(customer_id, &path, items, Order::Selection)?;
         if keys.is_empty() && carried == 0 {
             let reason = not_allowed.first().map(|n| n.reason_ar.clone()).unwrap_or_else(|| "لا شيء للإضافة".into());
             return Err(AppError::validation("items", reason));
         }
-        let w = self.write_pending(customer_id, Some(&path), Some(&keys), Order::Statement)?;
+        let w = self.write_pending(customer_id, Some(&path), Some(&keys), Order::Selection)?;
         Ok(CustomerExcelAdded { path, added: w.added, skipped_duplicates: w.skipped + carried, sheets: w.sheets })
     }
 
@@ -1685,7 +1701,7 @@ impl Core {
             let conn = self.conn();
             self.untracked(&conn, customer_id, &path)?
         };
-        self.queue_items(customer_id, &path, &items)?;
+        self.queue_items(customer_id, &path, &items, Order::Statement)?;
         let w = self.write_pending(customer_id, Some(&path), None, Order::Statement)?;
         let still: i64 = self.conn().query_row(
             "SELECT COUNT(*) FROM customer_excel_items WHERE customer_id = ?1 AND file_path = ?2 AND status = 'pending'",

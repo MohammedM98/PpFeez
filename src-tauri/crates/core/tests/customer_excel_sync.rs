@@ -481,7 +481,7 @@ fn upgrade_from_0_5_0_tracking() {
 }
 
 #[test]
-fn a_manual_add_is_written_in_statement_order_not_selection_order() {
+fn a_manual_add_is_written_in_selection_order() {
     use ppfeez_core::excel::customer::{ItemKind, ItemRef};
     let h = harness();
     let c = h.customer("Ali", 2500);
@@ -514,8 +514,12 @@ fn a_manual_add_is_written_in_statement_order_not_selection_order() {
         ItemRef { kind: ItemKind::Txn, id: t1 },
         ItemRef { kind: ItemKind::Txn, id: t2 },
     ];
+    // PLAN-excel-ledger Q15: the preview and the file follow the selection, not the statement.
+    let preview = h.core.customer_excel_preview(c.id, &items, None).unwrap();
+    let ids: Vec<i64> = preview.to_add.iter().map(|p| p.id).collect();
+    assert_eq!(ids, vec![t3, u.id, t1, t2]);
     assert_eq!(h.core.customer_excel_add(c.id, &items, None).unwrap().added, 4);
     let written: Vec<String> = rows(&path).iter().map(|r| s(&r[stmt::C_SEQ as usize])).collect();
-    assert_eq!(written, vec!["Float(1.0)", "Float(2.0)", "دفعة 1", "Float(3.0)"]);
-    assert_eq!(keys(&path)[2], format!("U:{}", u.id));
+    assert_eq!(written, vec!["Float(3.0)", "دفعة 1", "Float(1.0)", "Float(2.0)"]);
+    assert_eq!(keys(&path)[1], format!("U:{}", u.id));
 }
