@@ -157,7 +157,7 @@ export type LedgerSheet = {
   name: string; currency: Currency; valueCurrency: Currency;
   used: number; capacity: number; rows: LedgerRow[]; stats: LedgerStats;
 };
-export type LedgerView = { file: LedgerFile; sheets: LedgerSheet[]; total: LedgerStats };
+export type LedgerFileView = { file: LedgerFile; sheets: LedgerSheet[]; total: LedgerStats };   // ليس LedgerView: الاسم مستخدم في العقد (كشف العميل)
 
 export type LedgerSendPreview = {
   file: LedgerFile;
@@ -176,10 +176,10 @@ export type LedgerRowInput = {   // إضافة يدوية أو تعديل؛ كل
 // ledger_file_link({ path, label?, customerId? }): LedgerFile                 throws excel_layout | duplicate
 // ledger_file_create({ path, label?, customerId?, commissionBps, carryFromFileId? }): LedgerFile   // v2 جديد؛ carryFrom => صف «رصيد مُرحّل»
 // ledger_file_convert({ fileId, path }): LedgerFile                           // v2 جديد فيه كل حركات القديم؛ يأخذ مكانه في السجل (القديم يبقى على القرص)
-// ledger_file_update({ fileId, label?, customerId?: number | null, isDefault?: boolean }): LedgerFile
+// ledger_file_update({ fileId, label?, customerId?: number | null, isDefault?: boolean }): LedgerFile   // customerId غائب = بلا تغيير، null = فكّ الربط
 // ledger_file_set_rate({ fileId, commissionBps }): LedgerFile                 // يكتب M1 في كل الأوراق
 // ledger_file_remove({ fileId }): void                                        // من السجل فقط
-// ledger_view({ fileId }): LedgerView                                         throws not_found | excel_layout | file_locked
+// ledger_view({ fileId }): LedgerFileView                                     throws not_found | excel_layout | file_locked
 // ledger_send_preview({ fileId, txnIds: number[] }): LedgerSendPreview        // txnIds بترتيب التحديد
 // ledger_send({ fileId, txnIds: number[] }): { path: string; added: number; skippedDuplicates: number; sheets: string[] }
 // ledger_row_add({ fileId, sheet, input: LedgerRowInput }): LedgerRowRef
@@ -192,6 +192,8 @@ export type LedgerRowInput = {   // إضافة يدوية أو تعديل؛ كل
 //   Transaction.ledgerFileIds: number[]            // الملفات التي فيها رقم هذه المعاملة (من المرآة)
 //   TxnFilter.notInLedgerFileId?: number           // «لم تُرسل إلى هذا الدفتر»
 ```
+
+> **تعديل في الجلسة 1**: النوع `LedgerView` أُعيدت تسميته `LedgerFileView` لأن `LedgerView` موجود أصلاً في العقد (كشف حساب العميل). النص الكامل المعتمد في `docs/UI-CONTRACT.md` §3.
 
 قواعد الشكل تبقى كما في العقد: camelCase، المبالغ `Minor`، إدخال المبالغ نصاً، الأخطاء `AppError`.
 
