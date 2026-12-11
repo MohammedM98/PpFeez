@@ -66,7 +66,7 @@ export function StatementPage() {
           </table>
           <div className="mt-5 flex items-baseline justify-between border-t-2 border-[#18181b] pt-3 text-[15px] font-semibold">
             <span>الرصيد الختامي {data.view.closingBalanceMinor < 0 && <span className="text-[#b42318]">(عليه)</span>}</span>
-            <bdi dir="ltr" className="num">{formatMinor(data.view.closingBalanceMinor, currency)} {currency}</bdi>
+            <bdi dir="ltr" className="num">{currency} {formatMinor(data.view.closingBalanceMinor, currency)}</bdi>
           </div>
           <footer className="mt-10 text-[11px] text-[#71717a]">صادر من PpFeez</footer>
         </article>

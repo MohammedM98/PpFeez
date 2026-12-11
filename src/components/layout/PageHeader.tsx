@@ -5,18 +5,22 @@ import { useFullscreen } from '@/lib/fullscreen';
 
 /**
  * Page title row. `compact` (table screens, SPEC 6.5): one line, smaller title, the subtitle beside it,
- * so the table starts high on the screen.
+ * so the table starts high on the screen. The title never shrinks; the subtitle gives way, and the page's
+ * secondary buttons hide their labels (`fold` below) when the header gets narrow.
  */
+/** On a secondary action's label: hidden (still its accessible name) when the compact header is narrow. */
+export const fold = '@max-[940px]:sr-only';
 export function PageHeader({ title, subtitle, actions, back, compact }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; back?: ReactNode; compact?: boolean }) {
   const fs = useFullscreen();
   if (compact) {
     // table full screen (SPEC 6.10): the header steps aside, the table keeps its filters and summary
     if (fs.full) return null;
     return (
-      <header className="mb-3 flex min-h-10 items-center justify-between gap-4">
+      // a container: the actions of a page fold their labels when the header gets narrow (plan §7.3)
+      <header className="@container mb-3 flex min-h-10 items-center justify-between gap-4">
         <div className="flex min-w-0 items-baseline gap-3">
           {back}
-          <h1 className="min-w-0 max-w-[min(420px,50%)] shrink-0 truncate font-display text-[20px] font-medium leading-tight text-fg">{title}</h1>
+          <h1 className="shrink-0 whitespace-nowrap font-display text-[20px] font-medium leading-tight text-fg">{title}</h1>
           {subtitle && <div className="min-w-0 shrink-[4] truncate text-[13px] text-fg-3">{subtitle}</div>}
         </div>
         <div className="flex shrink-0 items-center gap-2">

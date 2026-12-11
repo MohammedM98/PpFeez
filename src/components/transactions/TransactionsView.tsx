@@ -1,17 +1,19 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
+import { fold } from '@/components/layout/PageHeader';
 import { useSearchParams } from 'react-router';
 import { keepPreviousData, useQueries, useQuery } from '@tanstack/react-query';
 import { type SortDescriptor, type Selection, type Key } from 'react-aria-components';
 import { Tabs, TabList, Tab, TabPanel } from '@/components/ui/Tabs';
 import { Menu, MenuItem, MenuPopover } from '@/components/ui/Menu';
-import { Check, CornerDownLeft, FileCheck2, FileSpreadsheet, MoreHorizontal, X } from 'lucide-react';
+import { Check, CornerDownLeft, FileCheck2, FileSpreadsheet, MoreHorizontal, Sheet, X } from 'lucide-react';
+import { MenuTrigger } from '@/components/ui/Menu';
 import { api, native } from '@/lib/api';
 import { useAction } from '@/lib/useAction';
 import { toast } from '@/components/ui/Toast';
 import type { CustomerExcelItemRef, Period, Transaction, TxnAction, TxnFilter, TxnSortKey, TxnStatus } from '@/lib/contract';
 import { AddToStatementDialog } from '@/components/customers/CustomerExcel';
-import { txn as s, txnCountLabel, txnStatus } from '@/lib/strings';
+import { ledgerText, txn as s, txnCountLabel, txnStatus } from '@/lib/strings';
 import { formatBps } from '@/lib/money';
 import { periodLabels, presetPeriod, type PeriodPreset } from '@/lib/period';
 import { Amount, amountFit, amountWidth } from '@/components/ui/Amount';
@@ -23,13 +25,15 @@ import { cx } from '@/components/ui/cx';
 import { Trunc } from '@/components/ui/Trunc';
 import { DateCell, FeeCell, PayerCell } from './bits';
 import { useRowWindow } from '@/components/ui/useRowWindow';
-import { quietKey } from '@/lib/keys';
+import { SEND_PICKED_EVENT, quietKey } from '@/lib/keys';
 import { InlineCommission, InlineFee, type InlineField } from './InlineEdit';
 import { useScreenMemory, type SavedView, type ScreenState } from '@/lib/uiPrefs';
 import { ViewsMenu } from '@/components/ui/Views';
 import { ColumnResizer, ColumnsMenu, useColumns, type ColDef } from '@/components/ui/Columns';
 import { DetailPanel } from './DetailPanel';
 import { actionLabel, useTxnActions } from './TxnActions';
+import { SendToLedgerDialog } from '@/components/ledger/SendToLedgerDialog';
+import { ledgerTitle, useLedgerFiles } from '@/components/ledger/LedgerFiles';
 
 /**
  * SPEC 6.3: the transactions screen is an inbox of what is not assigned yet; the moment a row is
@@ -44,7 +48,7 @@ const TABS = {
 };
 const BATCH = 200; // rows per request: a screenful many times over, small enough to answer fast
 /** the payer column takes the remaining width, never less than this */
-const PAYER_MIN = '160px';
+const PAYER_MIN = '190px';
 const END = new Set(['grossMinor', 'feeMinor', 'netMinor', 'commission', 'customerAmountMinor']);
 const SORTABLE = new Set(['payerName', 'grossMinor', 'feeMinor', 'netMinor', 'customerAmountMinor']);
 
@@ -71,8 +75,16 @@ export function TransactionsView({ scope, exportSlot }: { scope: TxnScope; expor
   const [custom, setCustom] = useState<Period>(from.custom ?? {});
   const [needsFeeOnly, setNeedsFeeOnly] = useState(params.get('needsFee') === '1' || !!from.needsFeeOnly);
   const [needsReviewOnly, setNeedsReviewOnly] = useState(params.get('needsReview') === '1' || !!from.needsReviewOnly);
+  // «لم تُرسل إلى الدفتر» (plan §7.1): not in the default ledger workbook
+  const [notInLedger, setNotInLedger] = useState(!!from.notInLedger);
+  const ledgerFiles = useLedgerFiles();
+  const defaultLedger = ledgerFiles.data?.find((f) => f.isDefault);
+  const ledgerNames = useMemo(() => new Map((ledgerFiles.data ?? []).map((f) => [f.id, ledgerTitle(f)])), [ledgerFiles.data]);
   const [sort, setSort] = useState<SortDescriptor>(from.sort ?? { column: 'occurredAt', direction: 'descending' });
   const [selected, setSelected] = useState<Selection>(new Set());
+  // the order rows were picked in (plan §7.1): what is picked first is sent first
+  const [pickOrder, setPickOrder] = useState<number[]>([]);
+  const [sending, setSending] = useState<Transaction[] | null>(null);
   const [detailId, setDetailId] = useState<number | null>(params.get('detail') ? Number(params.get('detail')) : null);
   const [flashId, setFlashId] = useState<number | null>(null);
   const [editing, setEditing] = useState<{ id: number; field: InlineField } | null>(null);
@@ -106,15 +118,17 @@ export function TransactionsView({ scope, exportSlot }: { scope: TxnScope; expor
     period: period.from || period.to ? period : undefined,
     needsFeeOnly: needsFeeOnly || undefined,
     needsReviewOnly: (inbox && needsReviewOnly) || undefined,
-  }), [currency, mailboxId, inbox, customerId, period.from, period.to, needsFeeOnly, needsReviewOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+    notInLedgerFileId: (notInLedger && defaultLedger?.id) || undefined,
+  }), [currency, mailboxId, inbox, customerId, period.from, period.to, needsFeeOnly, needsReviewOnly, notInLedger, defaultLedger?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { setSelected(new Set()); scrollRef.current?.scrollTo({ top: 0 }); }, [filter, tab, sort]);
+  const clearPicks = () => { setSelected(new Set()); setPickOrder([]); };
+  useEffect(() => { setSelected(new Set()); setPickOrder([]); scrollRef.current?.scrollTo({ top: 0 }); }, [filter, tab, sort]);
   const screenState = (): ScreenState => ({
-    tab, currency, mailboxId, preset, custom, needsFeeOnly, needsReviewOnly,
+    tab, currency, mailboxId, preset, custom, needsFeeOnly, needsReviewOnly, notInLedger,
     sort: { column: String(sort.column), direction: sort.direction === 'ascending' ? 'ascending' : 'descending' },
   });
   const { remember } = memory;
-  useEffect(() => { remember(screenState()); }, [tab, currency, mailboxId, preset, custom, needsFeeOnly, needsReviewOnly, sort]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { remember(screenState()); }, [tab, currency, mailboxId, preset, custom, needsFeeOnly, needsReviewOnly, notInLedger, sort]); // eslint-disable-line react-hooks/exhaustive-deps
   const applyView = (v: SavedView) => {
     const st = v.state;
     if (st.tab && asTab(st.tab)) setTab(st.tab as TxnStatus);
@@ -124,6 +138,7 @@ export function TransactionsView({ scope, exportSlot }: { scope: TxnScope; expor
     setCustom(st.custom ?? {});
     setNeedsFeeOnly(!!st.needsFeeOnly);
     setNeedsReviewOnly(!!st.needsReviewOnly);
+    setNotInLedger(!!st.notInLedger);
     if (st.sort) setSort(st.sort);
     if (v.columns) cols.replace(v.columns);
   };
@@ -172,7 +187,22 @@ export function TransactionsView({ scope, exportSlot }: { scope: TxnScope; expor
   const fitMax = useRef<{ key: string; f: Record<'gross' | 'fee' | 'net' | 'commission' | 'toCustomer', number> } | null>(null);
   useEffect(() => { known.current = new Map(); }, [filter, tab, sort]);
   for (const t of items) known.current.set(t.id, t);
-  const selectedRows: Transaction[] = selected === 'all' ? items : [...selected].flatMap((k) => known.current.get(Number(k)) ?? []);
+  /** RAC gives the new selection; the order keeps the earlier picks first and adds the new ones (a Shift+click
+   *  range, "select all") in the order the table shows them */
+  const onSelect = (next: Selection) => {
+    const ids = next === 'all' ? items.map((t) => t.id) : [...next].map(Number);
+    const now = new Set(ids);
+    setPickOrder((prev) => {
+      const kept = prev.filter((id) => now.has(id));
+      const had = new Set(kept);
+      const pos = new Map(items.map((t, i) => [t.id, i]));
+      const added = ids.filter((id) => !had.has(id)).sort((a, b) => (pos.get(a) ?? 0) - (pos.get(b) ?? 0));
+      return [...kept, ...added];
+    });
+    setSelected(next);
+  };
+  const selectedRows: Transaction[] = pickOrder.flatMap((id) => known.current.get(id) ?? []);
+  const pickNo = useMemo(() => new Map(pickOrder.map((id, i) => [id, i + 1])), [pickOrder]);
   const totals = first?.totals;
   // while the batch in view is on its way, its "loading" line sits where the eye is, not above the view
   const waiting = win.windowed && shown.length === 0 && total > 0;
@@ -221,7 +251,7 @@ export function TransactionsView({ scope, exportSlot }: { scope: TxnScope; expor
   }, [items, totals, filter, tab]);
   const W = useMemo(() => {
     const base = {
-      date: '96px', note: inbox ? '130px' : '110px', menu: '48px',
+      date: '96px', note: inbox ? '120px' : '104px', menu: '48px',
       gross: amountWidth(fit.gross, true, 72), fee: amountWidth(fit.fee, false, 100), net: amountWidth(fit.net, false, 64),
     };
     const commission = inbox ? undefined : amountWidth(fit.commission, false, 72);
@@ -279,6 +309,16 @@ export function TransactionsView({ scope, exportSlot }: { scope: TxnScope; expor
   const label = (k: MenuKey) => (k === 'move' ? 'نقل لعميل آخر' : k === 'detail' ? 'عرض التفاصيل' : actionLabel[k]);
 
   const ids = selectedRows.map((t) => t.id);
+  const picked = useRef(selectedRows);
+  picked.current = selectedRows;
+  useEffect(() => {
+    const send = () => {
+      if (picked.current.length) setSending(picked.current);
+      else toast.error('حدّد معاملات أولاً', 'حدّدها بالترتيب الذي تريده في الملف، ثم «إرسال إلى Excel» أو X.');
+    };
+    window.addEventListener(SEND_PICKED_EVENT, send);
+    return () => window.removeEventListener(SEND_PICKED_EVENT, send);
+  }, []);
   // table shortcuts (SPEC 6.10): J / K move like ↓ / ↑, A assigns, F edits the fee; none of them
   // runs a money action without its dialog
   const onTableKey = (e: ReactKeyboardEvent) => {
@@ -296,6 +336,12 @@ export function TransactionsView({ scope, exportSlot }: { scope: TxnScope; expor
       e.preventDefault();
       if (rows.length === 1) actions.act('assign', rows[0]);
       else actions.open({ kind: 'bulk_assign', ids: rows.map((t) => t.id) });
+    } else if (k === 'KeyX' && !e.shiftKey) {
+      // X: the picked rows (or the row in focus) to the Excel ledger, in the order picked
+      const rows = selectedRows.length ? selectedRows : focused ? [focused] : [];
+      if (!rows.length) return;
+      e.preventDefault();
+      setSending(rows);
     } else if (k === 'KeyF' && !e.shiftKey && focused?.allowedActions.includes('set_fee')) {
       e.preventDefault();
       actions.act('set_fee', focused);
@@ -342,37 +388,49 @@ export function TransactionsView({ scope, exportSlot }: { scope: TxnScope; expor
           {inbox && (!!counts.data?.needsReview || needsReviewOnly) && (
             <Checkbox isSelected={needsReviewOnly} onChange={setNeedsReviewOnly}>تحتاج مراجعة<span className="num text-warn">{counts.data?.needsReview}</span></Checkbox>
           )}
+          {defaultLedger && (
+            <span title={`ليست في ${ledgerTitle(defaultLedger)}`} className="inline-flex"><Checkbox isSelected={notInLedger} onChange={setNotInLedger}>{ledgerText.notInLedger}</Checkbox></span>
+          )}
         </div>
         <div className="ms-auto flex gap-2">
           <ViewsMenu list={inbox ? 'inbox' : 'customer_txns'} capture={() => ({ state: screenState(), columns: cols.current })} apply={applyView} />
           <ColumnsMenu cols={cols} />
         </div>
         {exportSlot && createPortal(
-          <Button variant="secondary" onPress={exportExcel} isDisabled={!total}><FileSpreadsheet />تصدير إلى Excel</Button>, exportSlot)}
+          <Button variant="secondary" onPress={exportExcel} isDisabled={!total}><FileSpreadsheet /><span className={fold}>تصدير إلى Excel</span></Button>, exportSlot)}
       </div>
 
       {selectedRows.length > 0 && (
+        // two actions in view, the rest under «المزيد» (plan §7.3)
         <div className="mb-3 flex h-11 items-center gap-1 rounded-card bg-accent-soft pe-2 ps-4 text-sm" role="toolbar" aria-label="إجراءات جماعية">
           <span className="me-3 text-fg">محدّد <span className="num">{selectedRows.length}</span></span>
-          {tab === 'unassigned' && <>
-            <Button size="sm" variant="quiet" onPress={() => actions.open({ kind: 'bulk_assign', ids })}>تخصيص لعميل</Button>
-            <Button size="sm" variant="quiet" onPress={() => actions.bulk('exclude', selectedRows)}>استبعاد</Button>
-          </>}
-          {tab === 'pending_approval' && <>
-            <Button size="sm" variant="quiet" onPress={() => actions.open({ kind: 'bulk_approve', rows: selectedRows })}>اعتماد</Button>
-            <Button size="sm" variant="quiet" onPress={() => actions.bulk('unassign', selectedRows)}>إلغاء التخصيص</Button>
-          </>}
+          {tab === 'unassigned' && <Button size="sm" variant="quiet" onPress={() => actions.open({ kind: 'bulk_assign', ids })}>تخصيص لعميل</Button>}
+          {tab === 'pending_approval' && <Button size="sm" variant="quiet" onPress={() => actions.open({ kind: 'bulk_approve', rows: selectedRows })}>اعتماد</Button>}
           {tab === 'approved' && customer.data && (
             <Button size="sm" variant="quiet" onPress={() => setStatementItems(selectedRows.map((t) => ({ kind: 'txn', id: t.id })))}><FileSpreadsheet />إضافة إلى ملف العميل</Button>
           )}
-          <Button size="sm" variant="quiet" className="text-neg" onPress={() => actions.open({ kind: 'delete', rows: selectedRows })}>حذف</Button>
-          <Button size="icon" variant="quiet" aria-label="إلغاء التحديد" className="ms-auto" onPress={() => setSelected(new Set())}><X /></Button>
+          <Button size="sm" variant="quiet" onPress={() => setSending(selectedRows)}><Sheet />{ledgerText.send}<kbd className="num text-[12px] text-fg-3">X</kbd></Button>
+          <MenuTrigger>
+            <Button size="sm" variant="quiet" aria-label="المزيد"><MoreHorizontal />المزيد</Button>
+            <MenuPopover className="min-w-44">
+              <Menu aria-label="إجراءات أخرى على المحدد" onAction={(k) => {
+                if (k === 'exclude') void actions.bulk('exclude', selectedRows);
+                if (k === 'unassign') void actions.bulk('unassign', selectedRows);
+                if (k === 'delete') actions.open({ kind: 'delete', rows: selectedRows });
+              }}>
+                {tab === 'unassigned' ? <MenuItem id="exclude">استبعاد</MenuItem> : null}
+                {tab === 'pending_approval' ? <MenuItem id="unassign">إلغاء التخصيص</MenuItem> : null}
+                <MenuItem id="delete" variant="danger">حذف</MenuItem>
+              </Menu>
+            </MenuPopover>
+          </MenuTrigger>
+          <Button size="icon" variant="quiet" aria-label="إلغاء التحديد" className="ms-auto" onPress={clearPicks}><X /></Button>
         </div>
       )}
 
       <div className="flex min-h-0 flex-1 flex-col" onKeyDown={onTableKey}>
       <TableFrame fill scrollRef={scrollRef}>
-        <Table style={marginTop ? { marginTop } : undefined} aria-label={inbox ? 'الوارد' : 'معاملات العميل'} selectionMode="multiple" selectionBehavior="toggle" selectedKeys={selected} onSelectionChange={setSelected}
+        <Table style={marginTop ? { marginTop } : undefined} aria-label={inbox ? 'الوارد' : 'معاملات العميل'} selectionMode="multiple" selectionBehavior="toggle" selectedKeys={selected} onSelectionChange={onSelect}
           sortDescriptor={sort} onSortChange={setSort} onRowAction={(k: Key) => openDetail(Number(k))} minWidth={minWidth}>
           <TableHeader>
             <Column id="occurredAt" allowsSorting isRowHeader width={W.date} sticky="start" stickyOffset={SELECT_W} inner={anyPinned}>{s.cols.date}</Column>
@@ -387,19 +445,19 @@ export function TransactionsView({ scope, exportSlot }: { scope: TxnScope; expor
             ))}
             <Column id="menu" width={W.menu} sticky="end"><span className="sr-only">إجراءات</span></Column>
           </TableHeader>
-          <TableBody items={shown} dependencies={[showExcel, inbox, flashId, detailId, fit, colKey, editing, rowMenu]} renderEmptyState={() => total > 0 ? <p className="py-6 text-center text-fg-3" role="status">جارٍ التحميل…</p> : (
+          <TableBody items={shown} dependencies={[showExcel, inbox, flashId, detailId, fit, colKey, editing, rowMenu, pickNo, ledgerNames]} renderEmptyState={() => total > 0 ? <p className="py-6 text-center text-fg-3" role="status">جارٍ التحميل…</p> : (
             <div className="py-16 text-center">
               <p className="text-fg-2">{tab === 'unassigned' ? 'الوارد فارغ: كل المعاملات مخصّصة' : tab === 'pending_approval' ? 'لا شيء بانتظار الموافقة' : 'لا معاملات هنا'}</p>
               {inbox && tab === 'unassigned' && <p className="mt-1 text-[13px] text-fg-3">المعاملات المخصّصة في صفحات العملاء، وتجدها بالبحث <kbd className="num rounded border border-line px-1 text-[12px]">Ctrl K</kbd></p>}
             </div>
           )}>
             {(t) => (
-              <Row id={t.id} data-opens-detail="" className={cx(flashId === t.id ? '[--row-tint:var(--accent-soft)]' : detailId === t.id && '[--row-tint:var(--raised)]')}>
+              <Row id={t.id} pickNo={pickNo.get(t.id)} data-opens-detail="" className={cx(flashId === t.id ? '[--row-tint:var(--accent-soft)]' : detailId === t.id && '[--row-tint:var(--raised)]')}>
                 <Cell sticky="start" stickyOffset={SELECT_W} inner={anyPinned}><DateCell iso={t.occurredAt} /></Cell>
                 {columns.map((c) => {
                   const g = { sticky: c.pinned ? 'start' as const : undefined, stickyOffset: c.offset, inner: c.pinned && !c.last };
                   switch (c.id) {
-                    case 'payerName': return <Cell key={c.id} {...g}><PayerCell t={t} /></Cell>;
+                    case 'payerName': return <Cell key={c.id} {...g}><PayerCell t={t} ledgerNames={ledgerNames} /></Cell>;
                     case 'payerNote': return <Cell key={c.id} {...g}><Trunc className="text-fg-2" title={t.payerNote ?? ''}>{t.payerNote ?? ''}</Trunc></Cell>;
                     case 'grossMinor': return <Cell key={c.id} {...g} align="end"><Amount fit={fit.gross} minor={t.grossMinor} currency={t.currency} className={t.grossMinor < 0 ? 'text-neg' : ''} /></Cell>;
                     case 'feeMinor': return (
@@ -473,8 +531,9 @@ export function TransactionsView({ scope, exportSlot }: { scope: TxnScope; expor
 
       {detailId !== null && <DetailPanel id={detailId} onClose={() => openDetail(null)} />}
       {statementItems && customer.data && (
-        <AddToStatementDialog customer={customer.data} items={statementItems} onClose={() => setStatementItems(null)} onDone={() => setSelected(new Set())} />
+        <AddToStatementDialog customer={customer.data} items={statementItems} onClose={() => setStatementItems(null)} onDone={clearPicks} />
       )}
+      {sending && <SendToLedgerDialog txns={sending} onClose={() => setSending(null)} onDone={clearPicks} />}
     </div>
   );
 }

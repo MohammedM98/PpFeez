@@ -342,8 +342,9 @@ export function AddToStatementDialog({ customer, items, onClose, onDone }: { cus
     );
   }
 
-  const Line = ({ l }: { l: CustomerExcelPreview['toAdd'][number] }) => (
-    <li className="grid grid-cols-[88px_1fr_auto] items-center gap-3 px-3 py-2 text-[13px]">
+  const Line = ({ l, n }: { l: CustomerExcelPreview['toAdd'][number]; n?: number }) => (
+    <li className={cx('grid items-center gap-3 px-3 py-2 text-[13px]', n ? 'grid-cols-[24px_88px_1fr_auto]' : 'grid-cols-[88px_1fr_auto]')}>
+      {n && <span className="num grid size-6 place-items-center rounded-full bg-accent-soft text-[12px] font-medium text-accent-ink" aria-label={`الترتيب ${n}`}>{n}</span>}
       <bdi dir="ltr" className="num text-right text-fg-2">{l.date}</bdi>
       <Trunc className="min-w-0 text-fg">{l.labelAr}</Trunc>
       <Amount minor={l.amountMinor} currency={l.currency} className={l.amountMinor < 0 ? 'text-neg' : ''} />
@@ -380,8 +381,9 @@ export function AddToStatementDialog({ customer, items, onClose, onDone }: { cus
           )}
           <section>
             <h3 className="mb-1.5 text-sm font-medium text-fg">ستُضاف {p.toAdd.length ? linesLabel(p.toAdd.length) : 'لا أسطر'}</h3>
-            {p.toAdd.length > 0 && <ul className="max-h-[200px] divide-y divide-line overflow-auto rounded-card border border-line">{p.toAdd.map((l) => <Line key={`${l.kind}${l.id}`} l={l} />)}</ul>}
-            {p.olderThanLastRow > 0 && <p className="mt-1.5 text-[12.5px] text-fg-3">{p.olderThanLastRow === 1 ? 'سطر تاريخه' : `${linesLabel(p.olderThanLastRow)} تواريخها`} أقدم من آخر سطر في الكشف؛ تُضاف في آخره مرتّبةً بالتاريخ.</p>}
+            {p.toAdd.length > 0 && <ul className="max-h-[200px] divide-y divide-line overflow-auto rounded-card border border-line">{p.toAdd.map((l, i) => <Line key={`${l.kind}${l.id}`} l={l} n={p.toAdd.length > 1 ? i + 1 : undefined} />)}</ul>}
+            {p.toAdd.length > 1 && <p className="mt-1.5 text-[12.5px] text-fg-3">تُضاف في آخر الكشف بالترتيب الذي حدّدتها به.</p>}
+            {p.olderThanLastRow > 0 && <p className="mt-1 text-[12.5px] text-fg-3">{p.olderThanLastRow === 1 ? 'سطر تاريخه' : `${linesLabel(p.olderThanLastRow)} تواريخها`} أقدم من آخر سطر في الكشف.</p>}
           </section>
           {p.duplicates.length > 0 && (
             <section>

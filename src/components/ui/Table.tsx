@@ -136,7 +136,21 @@ export function TableBody<T extends object>(props: TableBodyProps<T>) {
   return <RacBody {...props} />;
 }
 
-export function Row<T extends object>({ id, columns, children, className, ...props }: RowProps<T>) {
+/**
+ * A picked row's place in the order it was picked (1, 2, 3…), in the padding beside its checkbox
+ * (docs/PLAN-excel-ledger.md §7.1: what is picked first is written first).
+ */
+export function PickNo({ n }: { n: number | undefined }) {
+  if (!n) return null;
+  return (
+    <span data-pick={n} title={`الترتيب ${n}`}
+      className="num pointer-events-none absolute start-0.5 top-1/2 grid h-4 min-w-4 -translate-y-1/2 place-items-center rounded-full bg-accent px-[3px] text-[10.5px] font-medium leading-none text-accent-fg">
+      <span className="sr-only">الترتيب </span>{n}
+    </span>
+  );
+}
+
+export function Row<T extends object>({ id, columns, children, className, pickNo, ...props }: RowProps<T> & { pickNo?: number }) {
   const { selectionBehavior } = useTableOptions();
   return (
     <RacRow
@@ -147,7 +161,7 @@ export function Row<T extends object>({ id, columns, children, className, ...pro
           'data-[focus-visible]:outline-2 data-[focus-visible]:-outline-offset-2 data-[focus-visible]:outline-focus', c))}
     >
       {selectionBehavior === 'toggle' && (
-        <Cell sticky="start" inner className="ps-4"><Checkbox slot="selection" aria-label="تحديد" /></Cell>
+        <Cell sticky="start" inner className="ps-4"><PickNo n={pickNo} /><Checkbox slot="selection" aria-label="تحديد" /></Cell>
       )}
       <Collection items={columns}>{children}</Collection>
     </RacRow>

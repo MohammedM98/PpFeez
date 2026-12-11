@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeftRight, Inbox, LayoutGrid, Lock, Minimize2, Moon, PanelRightClose, PanelRightOpen, Settings, Sun, Users, Monitor } from 'lucide-react';
+import { ArrowLeftRight, BookOpenText, Inbox, LayoutGrid, Lock, Minimize2, Moon, PanelRightClose, PanelRightOpen, Settings, Sun, Users, Monitor } from 'lucide-react';
 import { api } from '@/lib/api';
 import { nav } from '@/lib/strings';
 import { useTheme } from '@/lib/theme';
@@ -131,6 +131,7 @@ export function Shell() {
             <NavItem narrow={narrow} to="/dashboard" icon={<LayoutGrid />} label={nav.dashboard} count={alerts.data?.length} tone="warn" />
             <NavItem narrow={narrow} to="/transactions" icon={<ArrowLeftRight />} label={nav.transactions} count={counts.data?.unassigned} />
             <NavItem narrow={narrow} to="/customers" icon={<Users />} label={nav.customers} />
+            <NavItem narrow={narrow} to="/ledger" icon={<BookOpenText />} label={nav.ledger} />
             <NavItem narrow={narrow} to="/emails" icon={<Inbox />} label={nav.emails} count={failedEmails.data?.total} tone="warn" />
             <NavItem narrow={narrow} to="/settings" icon={<Settings />} label={nav.settings} />
           </nav>

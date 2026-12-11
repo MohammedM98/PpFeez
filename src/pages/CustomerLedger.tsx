@@ -30,6 +30,7 @@ import { CustomerExcelChip, StatementCheckbox, addToStatementAfter, useStatement
 import { StatementTab } from '@/components/customers/StatementTab';
 import { StandalonePayoutDialog } from '@/components/customers/StandalonePayoutDialog';
 import { PayoutsRegister } from '@/components/customers/PayoutsRegister';
+import { CustomerLedgerChip } from '@/components/ledger/CustomerLedgerChip';
 
 // ----------------------------------------------------------------- payout / adjustment
 function MoneyEntryDialog({ kind, customer, currencies, defaultCurrency, onClose }: {
@@ -177,6 +178,7 @@ function CustomerPage({ customerId }: { customerId: number }) {
           العمولة <bdi dir="ltr" className="num">{formatBps(c.defaultCommissionBps)}</bdi>
         </>}
         actions={<>
+          <CustomerLedgerChip customer={c} />
           <CustomerExcelChip customer={c} />
           <Button variant="primary" size="sm" onPress={() => setDialog('payout')}><HandCoins />تسجيل دفعة</Button>
           <MenuTrigger>

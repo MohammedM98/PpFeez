@@ -17,7 +17,7 @@ export function ConfirmMoney({ isOpen, onOpenChange, title, amount, amountText, 
       </>}>
       <div className="mb-4 rounded-card bg-raised/60 px-4 py-5 text-center">
         {amountText !== undefined
-          ? <bdi dir="ltr" className="num text-[28px] font-medium leading-none text-fg">{amountText} <span className="text-[0.8em] text-fg-3">{currency}</span></bdi>
+          ? <bdi dir="ltr" className="num text-[28px] font-medium leading-none text-fg"><span className="text-[0.8em] text-fg-3">{currency}</span> {amountText}</bdi>
           : <Amount minor={amount ?? null} currency={currency} className="text-[28px] font-medium leading-none text-fg" />}
       </div>
       {children}

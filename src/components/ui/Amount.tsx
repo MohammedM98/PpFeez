@@ -12,7 +12,7 @@ type Props = {
   className?: string;
   /**
    * Table column mode (SPEC 6, table alignment): the number is right-aligned in a slot `fit`
-   * digits wide and the currency code sits in a fixed slot after it, so decimal points
+   * digits wide and the currency code sits in a fixed slot to its left (ق18), so decimal points
    * line up down the column. Get `fit` from `amountFit()` over everything the column shows.
    */
   fit?: number;
@@ -22,24 +22,24 @@ type Props = {
 // the other rows' decimal points: U+2008 is as wide as a period, U+2007 as a tabular digit.
 const NO_FRACTION = '   ';
 
-/** Money always renders left-to-right inside the RTL page: `1,250.00 USD`. */
+/** Money always renders left-to-right inside the RTL page, the currency code on the left: `USD 1,250.00` (ق18). */
 export function Amount({ minor, currency, tone = 'plain', showCurrency = true, estimated, className, fit }: Props) {
   if ((minor === null || minor === undefined) && fit === undefined) return <span className="text-fg-3">—</span>;
   const color = minor == null ? 'text-fg-3' : tone === 'signed' ? (minor < 0 ? 'text-neg' : minor > 0 ? 'text-pos' : 'text-fg-2') : '';
   if (fit !== undefined) {
     return (
       <bdi dir="ltr" data-amount="" className={cx('num inline-flex items-baseline whitespace-nowrap', color, estimated && 'text-fg-3', className)}>
+        {showCurrency && <span data-amount-cur="" className="me-[0.3em] inline-block w-[3.1em] text-right text-[0.8em] text-fg-3">{minor == null ? '' : currency}</span>}
         <span data-amount-num="" className="text-right" style={{ minWidth: `calc(${fit} * var(--digit))` }}>
           {minor == null ? '—' : formatMinor(minor, currency)}{minor != null && decimalsOf(currency) === 0 && NO_FRACTION}
         </span>
-        {showCurrency && <span className="ms-[0.3em] inline-block w-[3.1em] text-left text-[0.8em] text-fg-3">{minor == null ? '' : currency}</span>}
       </bdi>
     );
   }
   return (
     <bdi dir="ltr" className={cx('num whitespace-nowrap', color, estimated && 'text-fg-3', className)}>
+      {showCurrency && <><span className="text-[0.8em] text-fg-3">{currency}</span>{' '}</>}
       {formatMinor(minor!, currency)}
-      {showCurrency && <>{' '}<span className="text-[0.8em] text-fg-3">{currency}</span></>}
     </bdi>
   );
 }

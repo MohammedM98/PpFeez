@@ -302,7 +302,8 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('link', { name: 'المعاملات' }).click();
     await page.getByRole('row').filter({ hasText: 'Marta Nowak' }).getByRole('checkbox').check({ force: true });
     await page.getByRole('row').filter({ hasText: 'Lucas Brown' }).getByRole('checkbox').check({ force: true });
-    await page.getByRole('toolbar', { name: 'إجراءات جماعية' }).getByRole('button', { name: 'حذف' }).click();
+    await page.getByRole('toolbar', { name: 'إجراءات جماعية' }).getByRole('button', { name: 'المزيد' }).click();
+    await page.getByRole('menuitem', { name: 'حذف' }).click();
     await expect(page.getByRole('dialog')).toContainText('تُؤخذ نسخة احتياطية قبل الحذف');
     await page.getByRole('dialog').getByRole('button', { name: 'حذف نهائياً' }).click();
     await expect(page.getByText('حُذفت معاملتان')).toBeVisible();
@@ -636,7 +637,8 @@ for (const theme of ['dark', 'light'] as const) {
     await mason.getByRole('checkbox').check({ force: true });
     const bar = page.getByRole('toolbar', { name: 'إجراءات على المحدد' });
     await expect(bar.getByRole('button', { name: /تجهيز دفعة/ })).toHaveCount(0);
-    await bar.getByRole('button', { name: 'مطابق', exact: true }).click();
+    await bar.getByRole('button', { name: 'المزيد' }).click();
+    await page.getByRole('menuitem', { name: 'مطابق', exact: true }).click();
     await expect(page.getByRole('row').filter({ hasText: 'Mason Reed' })).toContainText('مطابق');
 
     // the payouts register

@@ -38,7 +38,7 @@ export function DateCell({ iso }: { iso: string }) {
  * Payer: name (or e-mail, or "—") over the PayPal transaction id. Markers sit in a fixed slot at
  * the end of the cell, so they never move the text or widen the column.
  */
-export function PayerCell({ t }: { t: Transaction }) {
+export function PayerCell({ t, ledgerNames }: { t: Transaction; ledgerNames?: Map<number, string> }) {
   const who = t.payerName || t.payerEmail || '—';
   const title = [t.payerName, t.payerEmail, t.paypalTxnId].filter(Boolean).join('\n');
   const flags = [
@@ -47,6 +47,8 @@ export function PayerCell({ t }: { t: Transaction }) {
     t.source === 'manual' && <Badge key="manual" tone="outline">يدوية</Badge>,
     t.needsReview && <span key="review" title={t.reviewReasonAr ?? undefined}><Badge tone="warn">تحتاج مراجعة</Badge></span>,
     t.holdStatus && <span key="hold" title={holdHint[t.holdStatus]}><Badge tone="outline">{holdStatus[t.holdStatus]}</Badge></span>,
+    // plan §7.1: already written to an Excel ledger; the tooltip names the files
+    (t.ledgerFileIds ?? []).length > 0 && <span key="ledger" title={`في الدفتر: ${t.ledgerFileIds.map((id) => ledgerNames?.get(id) ?? `#${id}`).join('، ')}`}><Badge tone="outline">في الدفتر</Badge></span>,
     t.changedAfterExcel && <span key="excel" title="أُضيفت لملف العميل ثم أُلغي اعتمادها أو تغيّرت؛ قرّر إن كنت تضيف سطر العكس"><Badge tone="warn">تغيّرت بعد إضافتها لملف العميل</Badge></span>,
   ].filter(Boolean);
   return (

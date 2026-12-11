@@ -15,6 +15,7 @@ import { StatementPage } from '@/pages/Statement';
 import { DashboardPage } from '@/pages/Dashboard';
 import { EmailsPage } from '@/pages/Emails';
 import { SettingsPage } from '@/pages/Settings';
+import { LedgerPage } from '@/pages/Ledger';
 import { PullProvider } from '@/lib/pull';
 import { FullscreenProvider } from '@/lib/fullscreen';
 import { Toasts } from '@/components/ui/Toast';
@@ -59,6 +60,7 @@ const router = createHashRouter([
       { path: 'dashboard', element: <DashboardPage /> },
       { path: 'customers', element: <CustomersPage /> },
       { path: 'customers/:id', element: <CustomerLedgerPage /> },
+      { path: 'ledger', element: <LedgerPage /> },
       { path: 'emails', element: <EmailsPage /> },
       { path: 'settings', element: <SettingsPage /> },
     ],

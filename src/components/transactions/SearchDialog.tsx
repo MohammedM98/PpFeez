@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useNavigate } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Autocomplete, Dialog, Input, ListBox, ListBoxItem, Modal, ModalOverlay, SearchField } from 'react-aria-components';
-import { CloudDownload, CornerDownLeft, FileSpreadsheet, Search, Send, User } from 'lucide-react';
+import { BookOpenText, CloudDownload, CornerDownLeft, FileSpreadsheet, Search, Send, Sheet, User } from 'lucide-react';
+import { SEND_PICKED_EVENT } from '@/lib/keys';
 import { api } from '@/lib/api';
 import type { Transaction, TxnLocation, TxnSearchHit } from '@/lib/contract';
 import { formatDateTime } from '@/lib/dates';
@@ -23,6 +24,7 @@ export const SCREENS = [
   { to: '/dashboard', label: 'لوحة التحكم', words: 'dashboard رئيسية', key: 'G D' },
   { to: '/transactions', label: 'الوارد', words: 'المعاملات inbox', key: 'G I' },
   { to: '/customers', label: 'العملاء', words: 'customers', key: 'G C' },
+  { to: '/ledger', label: 'الدفتر', words: 'دفتر excel اكسل إكسل ledger ملف', key: 'G L' },
   { to: '/emails', label: 'الرسائل', words: 'emails بريد', key: 'G E' },
   { to: '/settings', label: 'الإعدادات', words: 'settings', key: 'G S' },
 ];
@@ -92,6 +94,8 @@ export function SearchDialog() {
   const all: Cmd[] = [
     ...SCREENS.map((x) => ({ id: `go-${x.to}`, label: `الانتقال إلى ${x.label}`, words: `${x.label} ${x.words} انتقال اذهب`, hint: x.key, icon: <CornerDownLeft />, run: () => navigate(x.to) })),
     ...(pull.run ? [] : [{ id: 'pull', label: 'سحب الآن', words: 'سحب الان بريد pull', icon: <CloudDownload />, run: () => setPulling(true) }]),
+    { id: 'ledger', label: 'فتح الدفتر', words: 'فتح الدفتر دفتر excel اكسل إكسل ledger', hint: 'G L', icon: <BookOpenText />, run: () => navigate('/ledger') },
+    { id: 'send-ledger', label: 'إرسال المحدد إلى Excel', words: 'إرسال المحدد excel اكسل إكسل دفتر ارسال', hint: 'X', icon: <Sheet />, run: () => window.dispatchEvent(new Event(SEND_PICKED_EVENT)) },
     { id: 'excel', label: 'تحديث ملف Excel', words: 'تحديث ملف excel اكسل', icon: <FileSpreadsheet />, run: () => void excel.update() },
     ...(customers.data ?? []).flatMap((c) => [
       { id: `open-${c.id}`, label: `فتح العميل ${c.name}`, words: `فتح عميل ${c.name} ${c.phone ?? ''}`, icon: <User />, run: () => navigate(`/customers/${c.id}`) },

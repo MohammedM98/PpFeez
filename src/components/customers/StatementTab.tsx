@@ -4,12 +4,12 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Button as RacButton } from 'react-aria-components';
 import { Tooltip } from '@heroui/react';
 import { MenuTrigger, Menu, MenuItem, MenuPopover } from '@/components/ui/Menu';
-import { Check, ChevronDown, ChevronUp, Download, FileSpreadsheet, MoreHorizontal, Printer, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Download, FileSpreadsheet, MoreHorizontal, Printer, Sheet, X } from 'lucide-react';
 import { api, native } from '@/lib/api';
 import type { Customer, CustomerExcelItemRef, ExcelStatus, LedgerEntry, Payout, Period, StatementFilter, StatementRow, Transaction, TxnAction } from '@/lib/contract';
 import { formatBps } from '@/lib/money';
 import { formatDateTime } from '@/lib/dates';
-import { payoutMethod, payoutStatus, transferCountLabel } from '@/lib/strings';
+import { ledgerText, payoutMethod, payoutStatus, transferCountLabel } from '@/lib/strings';
 import { periodLabels, presetPeriod, type PeriodPreset } from '@/lib/period';
 import { useAction } from '@/lib/useAction';
 import { Amount, amountFit, amountWidth } from '@/components/ui/Amount';
@@ -17,7 +17,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Checkbox, Select } from '@/components/ui/Field';
 import { DateRangePicker } from '@/components/ui/DateFields';
-import { HeadLabel, SELECT_W, TableFrame, TotalsCell, TotalsTable, sumWidths } from '@/components/ui/Table';
+import { HeadLabel, PickNo, SELECT_W, TableFrame, TotalsCell, TotalsTable, sumWidths } from '@/components/ui/Table';
 import { Trunc } from '@/components/ui/Trunc';
 import { DateTime } from '@/components/ui/DateTime';
 import { toast } from '@/components/ui/Toast';
@@ -29,6 +29,8 @@ import { actionLabel, useTxnActions } from '@/components/transactions/TxnActions
 import { AddRangeDialog, AddToStatementDialog, excelWhy, sendUnexported } from './CustomerExcel';
 import { DeleteEntryDialog, ReverseDialog } from './EntryDialogs';
 import { CancelPayoutDialog, PayoutDetailsDialog, PayoutItemsDialog } from './PayoutDialogs';
+import { SendToLedgerDialog } from '@/components/ledger/SendToLedgerDialog';
+import { SEND_PICKED_EVENT } from '@/lib/keys';
 
 /*
  * SPEC 6.5: one statement per currency. Transfers (له), payouts (عليه), adjustments and reversals in
@@ -55,7 +57,7 @@ const END = new Set(['credit', 'debit', 'balance', 'gross', 'fee', 'net', 'commi
 const keyOf = (r: StatementRow) => (r.kind === 'txn' ? `t:${r.txn.id}` : r.kind === 'payout' ? `p:${r.payout.id}` : `e:${r.entry.id}`);
 const dateOf = (r: StatementRow) => (r.kind === 'txn' ? formatDateTime(r.txn.occurredAt).slice(0, 10) : r.kind === 'payout' ? r.payout.date : r.entry.entryDate);
 
-function Fig({ label, children, tone }: { label: string; children: ReactNode; tone?: 'accent' | 'neg' }) {
+export function Fig({ label, children, tone }: { label: string; children: ReactNode; tone?: 'accent' | 'neg' }) {
   return (
     <div className="min-w-0 flex-auto px-2 py-1">
       <div className="truncate text-[11.5px] leading-4 text-fg-3" title={label}>{label}</div>
@@ -167,13 +169,15 @@ export function StatementTab({ customer, currency }: { customer: Customer; curre
   const [show, setShow] = useState<Show>('all');
   const [preset, setPreset] = useState<PeriodPreset>('all');
   const [custom, setCustom] = useState<Period>({});
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  // in the order they were picked (plan ق15): that is the order they go to a file
+  const [picked, setPicked] = useState<string[]>([]);
   const [flash, setFlash] = useState<string | null>(null);
   const [dialog, setDialog] = useState<
     | { kind: 'reverse' | 'delete-entry'; entry: LedgerEntry }
     | { kind: 'cancel' | 'details' | 'items'; payout: Payout }
     | { kind: 'statement'; items: CustomerExcelItemRef[] }
     | { kind: 'range' }
+    | { kind: 'ledger'; txns: Transaction[] }
     | null>(null);
   const anchor = useRef<string | null>(null);
   const shift = useRef(false);
@@ -202,7 +206,7 @@ export function StatementTab({ customer, currency }: { customer: Customer; curre
     if (id === null) p.delete('detail'); else p.set('detail', String(id));
     setParams(p, { replace: true });
   };
-  useEffect(() => setPicked(new Set()), [show, preset, custom.from, custom.to]);
+  useEffect(() => setPicked([]), [show, preset, custom.from, custom.to]);
 
   const fit = useMemo(() => {
     const of = (f: (r: StatementRow) => number | null | undefined, extra: (number | null)[] = []) =>
@@ -263,7 +267,8 @@ export function StatementTab({ customer, currency }: { customer: Customer; curre
   });
   const balanceAt = columns.findIndex((c) => c.id === 'balance');
 
-  const pickedRows = rows.filter((r) => picked.has(keyOf(r)));
+  const pickedRows = picked.flatMap((k) => rows.filter((r) => keyOf(r) === k));
+  const pickNo = new Map(picked.map((k, i) => [k, i + 1]));
   const pickedTxns = pickedRows.flatMap((r) => (r.kind === 'txn' ? [r.txn] : []));
   /** a click picks one row; Shift+click picks the rows between it and the last one clicked */
   const toggle = (k: string, on: boolean) => {
@@ -273,7 +278,8 @@ export function StatementTab({ customer, currency }: { customer: Customer; curre
     const span = shift.current && from >= 0 && to >= 0 ? keys.slice(Math.min(from, to), Math.max(from, to) + 1) : [k];
     shift.current = false;
     anchor.current = k;
-    setPicked((prev) => { const n = new Set(prev); for (const x of span) { if (on) n.add(x); else n.delete(x); } return n; });
+    // a Shift+click range joins the end of the order in the order the statement shows it
+    setPicked((prev) => (on ? [...prev, ...span.filter((x) => !prev.includes(x))] : prev.filter((x) => !span.includes(x))));
   };
   const toPayout = (id: number) => {
     setShow('all');
@@ -303,6 +309,15 @@ export function StatementTab({ customer, currency }: { customer: Customer; curre
   keys.current = { pickedRows, rows };
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'KeyX' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat && !typing(e) && !document.querySelector('[role=dialog]')) {
+        const { pickedRows: chosen, rows: all } = keys.current;
+        const focused = (document.activeElement as HTMLElement | null)?.closest('tr[id^="row-"]')?.id.slice(4);
+        const txns = (chosen.length ? chosen : all.filter((r) => keyOf(r) === focused)).flatMap((r) => (r.kind === 'txn' ? [r.txn] : []));
+        if (!txns.length) return;
+        e.preventDefault();
+        setDialog({ kind: 'ledger', txns });
+        return;
+      }
       if (e.code !== 'KeyE' || e.ctrlKey || e.metaKey || e.altKey || e.repeat || typing(e) || document.querySelector('[role=dialog]')) return;
       e.preventDefault();
       if (!customer.excel) { toast.error('لا ملف Excel لهذا العميل', 'أنشئ ملفاً أو اربطه من شارة Excel أعلى الصفحة.'); return; }
@@ -313,8 +328,15 @@ export function StatementTab({ customer, currency }: { customer: Customer; curre
       if (rs.length) setDialog({ kind: 'statement', items: excelItems(rs) });
       else toast.error('حدّد صفاً أولاً', 'E يضيف الصفوف المحددة إلى ملف العميل، وShift+E يرسل كل غير المُصدَّر.');
     };
+    // «إرسال المحدد إلى Excel» from the command palette
+    const fromPalette = () => {
+      const txns = keys.current.pickedRows.flatMap((r) => (r.kind === 'txn' ? [r.txn] : []));
+      if (txns.length) setDialog({ kind: 'ledger', txns });
+      else toast.error('حدّد حوالات أولاً', 'حدّدها بالترتيب الذي تريده في الملف، ثم «إرسال إلى Excel» أو X.');
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener(SEND_PICKED_EVENT, fromPalette);
+    return () => { window.removeEventListener('keydown', onKey); window.removeEventListener(SEND_PICKED_EVENT, fromPalette); };
   }, [customer.excel, customer.id, customer.name, qc]);
   const toExcel = (item: CustomerExcelItemRef) => setDialog({ kind: 'statement', items: [item] });
 
@@ -356,20 +378,32 @@ export function StatementTab({ customer, currency }: { customer: Customer; curre
       </InToolbar>
 
       {pickedRows.length > 0 ? (
+        // two actions in view, the rest under «المزيد» (plan §7.3)
         <div className="mb-2 flex h-[46px] shrink-0 items-center gap-1 rounded-card bg-accent-soft pe-2 ps-4 text-sm" role="toolbar" aria-label="إجراءات على المحدد">
           <span className="me-3 text-fg">محدّد <span className="num">{pickedRows.length}</span></span>
-          {pickedTxns.length > 0 && <>
-            <Button size="sm" variant="quiet" onPress={() => void run(() => api.txnSetMatched(pickedTxns.map((t) => t.id), true), 'وُضعت علامة مطابق')}>مطابق</Button>
-            <Button size="sm" variant="quiet" onPress={() => void run(() => api.txnSetMatched(pickedTxns.map((t) => t.id), false), 'أُزيلت المطابقة')}>إزالة المطابقة</Button>
-          </>}
           <Button size="sm" variant="quiet" onPress={() => setDialog({ kind: 'statement', items: excelItems(pickedRows) })}><FileSpreadsheet />إضافة إلى ملف العميل<kbd className="text-[12px] text-fg-3">E</kbd></Button>
-          {pickedTxns.length === 1 && pickedRows.length === 1 && (
-            <Button size="sm" variant="quiet" onPress={() => actions.act('unapprove', pickedTxns[0])}>إلغاء الاعتماد</Button>
+          {pickedTxns.length > 0 && (
+            <Button size="sm" variant="quiet" onPress={() => setDialog({ kind: 'ledger', txns: pickedTxns })}><Sheet />{ledgerText.send}<kbd className="text-[12px] text-fg-3">X</kbd></Button>
           )}
-          {pickedTxns.length > 0 && pickedTxns.length === pickedRows.length && (
-            <Button size="sm" variant="quiet" className="text-neg" onPress={() => actions.open({ kind: 'delete', rows: pickedTxns })}>حذف</Button>
+          {pickedTxns.length > 0 && (
+            <MenuTrigger>
+              <Button size="sm" variant="quiet" aria-label="المزيد"><MoreHorizontal />المزيد</Button>
+              <MenuPopover className="min-w-44">
+                <Menu aria-label="إجراءات أخرى على المحدد" onAction={(k) => {
+                  if (k === 'match') void run(() => api.txnSetMatched(pickedTxns.map((t) => t.id), true), 'وُضعت علامة مطابق');
+                  if (k === 'unmatch') void run(() => api.txnSetMatched(pickedTxns.map((t) => t.id), false), 'أُزيلت المطابقة');
+                  if (k === 'unapprove') actions.act('unapprove', pickedTxns[0]);
+                  if (k === 'delete') actions.open({ kind: 'delete', rows: pickedTxns });
+                }}>
+                  <MenuItem id="match">مطابق</MenuItem>
+                  <MenuItem id="unmatch">إزالة المطابقة</MenuItem>
+                  {pickedTxns.length === 1 && pickedRows.length === 1 ? <MenuItem id="unapprove">إلغاء الاعتماد</MenuItem> : null}
+                  {pickedTxns.length === pickedRows.length ? <MenuItem id="delete" variant="danger">حذف</MenuItem> : null}
+                </Menu>
+              </MenuPopover>
+            </MenuTrigger>
           )}
-          <Button size="icon" variant="quiet" aria-label="إلغاء التحديد" className="ms-auto" onPress={() => setPicked(new Set())}><X /></Button>
+          <Button size="icon" variant="quiet" aria-label="إلغاء التحديد" className="ms-auto" onPress={() => setPicked([])}><X /></Button>
         </div>
       ) : (
         <SummaryBar customerId={customer.id} currency={currency} />
@@ -381,9 +415,9 @@ export function StatementTab({ customer, currency }: { customer: Customer; curre
           <thead className="sticky top-0 z-10">
             <tr className="[&>th]:h-10 [&>th]:overflow-hidden [&>th]:border-b [&>th]:border-line [&>th]:bg-surface [&>th]:px-2.5 [&>th]:font-normal [&>th]:whitespace-nowrap">
               <th className="sticky z-[2] !ps-4 text-start" data-sticky="start-inner" style={{ insetInlineStart: 0 }}>
-                <Checkbox aria-label="تحديد كل الأسطر" isSelected={rows.length > 0 && picked.size === rows.length}
-                  isIndeterminate={picked.size > 0 && picked.size < rows.length}
-                  onChange={(on) => setPicked(on ? new Set(rows.map(keyOf)) : new Set())} />
+                <Checkbox aria-label="تحديد كل الأسطر" isSelected={rows.length > 0 && picked.length === rows.length}
+                  isIndeterminate={picked.length > 0 && picked.length < rows.length}
+                  onChange={(on) => setPicked(on ? [...picked, ...rows.map(keyOf).filter((k) => !picked.includes(k))] : [])} />
               </th>
               <th className="sticky z-[2] text-start" data-sticky="start-inner" style={{ insetInlineStart: SELECT_W }}><HeadLabel>#</HeadLabel></th>
               <th className="sticky z-[2] text-start" data-sticky={anyPinned ? 'start-inner' : 'start'} style={{ insetInlineStart: `calc(${SELECT_W} + ${W.seq})` }}><HeadLabel>التاريخ</HeadLabel></th>
@@ -411,7 +445,8 @@ export function StatementTab({ customer, currency }: { customer: Customer; curre
                   : r.kind === 'txn' && detail === r.txn.id ? '[--row-tint:var(--raised)]' : '';
               const sel = (
                 <td className="sticky z-[1] !ps-4" data-sticky="start-inner" style={{ insetInlineStart: 0 }} onClickCapture={(ev) => { shift.current = ev.shiftKey; }}>
-                  <Checkbox aria-label="تحديد السطر" isSelected={picked.has(k)} onChange={(on) => toggle(k, on)} />
+                  <PickNo n={pickNo.get(k)} />
+                  <Checkbox aria-label="تحديد السطر" isSelected={pickNo.has(k)} onChange={(on) => toggle(k, on)} />
                 </td>
               );
               const seqCell = (text: ReactNode) => <td className="num sticky z-[1] text-fg-2" data-sticky="start-inner" style={{ insetInlineStart: SELECT_W }}>{text}</td>;
@@ -594,7 +629,8 @@ export function StatementTab({ customer, currency }: { customer: Customer; curre
       {dialog?.kind === 'details' && <PayoutDetailsDialog payout={dialog.payout} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'items' && <PayoutItemsDialog payout={dialog.payout} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'range' && <AddRangeDialog customer={customer} currency={currency} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'statement' && <AddToStatementDialog customer={customer} items={dialog.items} onClose={() => setDialog(null)} onDone={() => setPicked(new Set())} />}
+      {dialog?.kind === 'statement' && <AddToStatementDialog customer={customer} items={dialog.items} onClose={() => setDialog(null)} onDone={() => setPicked([])} />}
+      {dialog?.kind === 'ledger' && <SendToLedgerDialog txns={dialog.txns} onClose={() => setDialog(null)} onDone={() => setPicked([])} />}
     </div>
   );
 }

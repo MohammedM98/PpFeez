@@ -72,14 +72,14 @@ for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('option', { name: 'غير المُصدَّر إلى Excel' }).click();
     await expect(page.locator('main table[aria-label="كشف USD"] tbody tr')).toHaveCount(6);
 
-    // picked #7, then #5, then #6: the preview (and the file) follow the statement: #5, #6, #7
+    // picked #7, then #5, then #6: the preview (and the file) keep that order (0.7.0, ledger plan ق15)
     for (const n of ['#7', '#5', '#6']) await row(page, n).getByRole('checkbox').check({ force: true });
     await page.keyboard.press('Escape');
     await page.locator('body').press('e');
     const preview = page.getByRole('dialog');
     await expect(preview).toContainText('ستُضاف 3 أسطر');
     const lines = await preview.locator('ul').first().locator('li').allTextContents();
-    expect(lines.map((l) => /#(\d+)/.exec(l)?.[1])).toEqual(['5', '6', '7']);
+    expect(lines.map((l) => /#(\d+)/.exec(l)?.[1])).toEqual(['7', '5', '6']);
     await shot(page, theme, '41-excel-order');
     await preview.getByRole('button', { name: 'إضافة 3 أسطر' }).click();
     await expect(toast(page, 'أُضيف 3 أسطر إلى ملف العميل')).toBeVisible();

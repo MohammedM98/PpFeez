@@ -65,9 +65,11 @@ type Props = {
   typeToConfirm?: { label: ReactNode; expected: string; error?: string };
   withReason?: boolean;
   isLoading?: boolean;
+  /** replaces the line about the change log, for deletes that are not in it (a row of an Excel file) */
+  footnote?: ReactNode;
 };
 
-export function DangerConfirm({ title, children, confirmLabel, onConfirm, onClose, pending, backup, typeToConfirm, withReason = true, isLoading }: Props) {
+export function DangerConfirm({ title, children, confirmLabel, onConfirm, onClose, pending, backup, typeToConfirm, withReason = true, isLoading, footnote }: Props) {
   const settings = useQuery({ queryKey: ['settings'], queryFn: api.getSettings });
   const [reason, setReason] = useState('');
   const [typed, setTyped] = useState('');
@@ -84,7 +86,7 @@ export function DangerConfirm({ title, children, confirmLabel, onConfirm, onClos
       </>}>
       <div className="flex flex-col gap-4">
         {children}
-        <p className="text-[13px] text-fg-3">الحذف نهائي، ويُسجَّل ما حُذف في سجل التغييرات.</p>
+        <p className="text-[13px] text-fg-3">{footnote ?? 'الحذف نهائي، ويُسجَّل ما حُذف في سجل التغييرات.'}</p>
         <BackupNotice mode={backup} skip={skip} setSkip={setSkip} />
         {withReason && <TextField label="السبب (اختياري)" value={reason} onChange={setReason} />}
         {typeToConfirm && (
