@@ -20,6 +20,7 @@ export type ErrorCode =
   | 'not_deletable' | 'confirm_mismatch' | 'excel_layout'
   | 'backup_failed' | 'restore_failed'
   | 'file_locked' | 'no_export_path' | 'export_failed'
+  | 'ledger_full' | 'ledger_changed'
   | 'internal';
 export type AppError = { code: ErrorCode; messageAr: string; field?: string };
 
@@ -149,6 +150,7 @@ export type Transaction = {
   customerSeq: number | null;    // SPEC §4.8: رقم الحوالة # لدى العميل (للمعتمدة)
   matched: boolean;              // المطابقة
   payout: { id: number; seq: number; status: 'draft' | 'sent' } | null;  // تم الإرسال؟
+  ledgerFileIds: number[];       // ملفات دفتر Excel التي فيها رقم هذه المعاملة (من المرآة)
 };
 export type TxnAction =
   | 'assign' | 'unassign' | 'set_fee' | 'set_commission' | 'approve'
@@ -163,6 +165,7 @@ export type TxnFilter = {
   needsFeeOnly?: boolean;
   needsReviewOnly?: boolean;
   type?: TxnType;
+  notInLedgerFileId?: number;    // «لم تُرسل إلى هذا الدفتر»
   ids?: number[];                // يقصر النتيجة على هذه المعاملات: إجماليات تأكيد الاعتماد الجماعي لكل عملة (SPEC 6.5) من totals
 };
 export type TxnSortKey = 'occurredAt' | 'payerName' | 'grossMinor' | 'feeMinor' | 'netMinor' | 'customerAmountMinor' | 'status';
@@ -436,3 +439,84 @@ export type ExcelStart = { kind: 'carry_balance' } | { kind: 'all' } | { kind: '
 // customer_excel_add({ customerId, items: CustomerExcelItemRef[] }): { path: string; added: number; skippedDuplicates: number; sheets: string[] }
 //   throws no_export_path (لا ملف مرتبط) | file_locked | excel_layout | export_failed
 // open_path({ path }): void                             // فتح الملف في Excel
+
+// ===== دفتر Excel (SPEC §6.8.7، docs/PLAN-excel-ledger.md) =====
+export type LedgerLayout = 'legacy' | 'v2';
+export type LedgerKind = 'transfer' | 'payout' | 'sent' | 'carried';        // حوالة · دفعة · معاملة إرسال · رصيد مُرحّل
+export type LedgerStatus = 'completed' | 'pending' | 'failed' | 'refunded';  // مكتملة · قيد الانتظار · فشل · مرجعة
+export type LedgerMatch = 'matched' | 'unmatched' | 'unreviewed';
+
+export type LedgerFile = {
+  id: number; path: string; label: string;
+  customer: { id: number; name: string } | null;   // null => ملفي
+  isDefault: boolean;
+  exists: boolean;
+  layout: LedgerLayout | null;                      // null => لم يُقرأ بعد أو الملف مفقود
+  commissionBps: number | null;                     // من M1
+  rowCount: number;                                 // من آخر قراءة
+  updatedAt: IsoDate | null;                        // آخر كتابة من البرنامج
+};
+
+export type LedgerRowRef = { sheet: string; row: number; fingerprint: string };
+export type LedgerRow = LedgerRowRef & {
+  seq: number | null;
+  date: string | null;            // YYYY-MM-DD إن فُهم التاريخ
+  dateText: string | null;        // النص كما هو إن لم يُفهم
+  name: string | null;
+  kind: LedgerKind;
+  status: LedgerStatus | null;    // null لغير الحوالات
+  match: LedgerMatch | null;
+  fullMinor: Minor | null;        // D بعملة الورقة
+  valueMinor: Minor | null;       // E (بالدولار في ورقتي الشيكل واليورو)
+  commissionBps: number | null;   // v2: نسبة الصف إن وُجدت
+  commissionMinor: Minor | null; netMinor: Minor | null; balanceMinor: Minor | null;  // محسوبة في القلب
+  notes: string | null; description: string | null;
+  paypalTxnId: string | null; payerEmail: string | null;
+  method: string | null; network: string | null; payoutRef: string | null; wallet: string | null;
+  txnId: number | null;           // معاملة البرنامج المطابقة لرقم PayPal إن وُجدت
+};
+export type LedgerStats = {
+  currency: Currency;             // عملة القيم (USD)
+  grossMinor: Minor; commissionMinor: Minor; netMinor: Minor;
+  paidMinor: Minor; sentMinor: Minor; carriedMinor: Minor; remainingMinor: Minor;   // remaining = net − paid − sent + carried
+  transfers: number;              // الحوالات المكتملة (مثل «عدد الحوالات» في الملف)
+  payouts: number; sent: number;
+  pending: number; failed: number; refunded: number; unmatched: number;
+  missingValue: number;           // صفوف بلا «قيمة التحويل» (شيكل/يورو لم تُحوَّل بعد)
+};
+export type LedgerSheet = {
+  name: string; currency: Currency; valueCurrency: Currency;
+  used: number; capacity: number; rows: LedgerRow[]; stats: LedgerStats;   // capacity = عدد صفوف القالب
+};
+export type LedgerFileView = { file: LedgerFile; sheets: LedgerSheet[]; total: LedgerStats };   // اسمه ليس LedgerView لأن LedgerView موجود (كشف العميل)
+
+export type LedgerSendPreview = {
+  file: LedgerFile;
+  toAdd: { txnId: number; sheet: string; seq: number; date: string; name: string | null; fullMinor: Minor; valueMinor: Minor | null; currency: Currency; warnings: string[] }[];  // بترتيب الإرسال
+  duplicates: { txnId: number; sheet: string; seq: number | null }[];
+  notAllowed: { txnId: number; reasonAr: string }[];    // لا ورقة لعملتها، الورقة ممتلئة…
+  freeAfter: { sheet: string; free: number }[];
+};
+export type LedgerRowInput = {   // إضافة يدوية أو تعديل؛ كل الحقول اختيارية في التعديل؛ "" في التعديل = إفراغ الخلية
+  kind?: LedgerKind; status?: LedgerStatus; match?: LedgerMatch;
+  date?: string; name?: string; fullText?: string; valueText?: string; commissionText?: string;  // نص كما كُتب؛ commissionText للشكل v2 فقط (في القديم العمولة معادلة ⇒ validation)
+  notes?: string; description?: string; method?: string; network?: string; payoutRef?: string; wallet?: string;
+};
+
+// ledger_files(): LedgerFile[]                                                // الافتراضي أولاً
+// ledger_file_link({ path, label?, customerId? }): LedgerFile                 throws excel_layout | duplicate (field 'path') | not_found
+//   أول ملف يُربط يصبح الافتراضي تلقائياً؛ label الافتراضي = اسم الملف
+// ledger_file_create({ path, label?, customerId?, commissionBps, carryFromFileId? }): LedgerFile   // v2 جديد؛ carryFrom => صف «رصيد مُرحّل» (الجلسة 2)
+// ledger_file_convert({ fileId, path }): LedgerFile                           // v2 جديد فيه كل حركات القديم؛ يأخذ مكانه في السجل (الجلسة 2)
+// ledger_file_update({ fileId, label?, customerId?: number | null, isDefault?: boolean }): LedgerFile
+//   customerId غائب = بلا تغيير، null = فكّ الربط («ملفي»)، رقم = ربط بالعميل
+// ledger_file_set_rate({ fileId, commissionBps }): LedgerFile                 // يكتب M1 في كل الأوراق
+// ledger_file_remove({ fileId }): void                                        // من السجل فقط
+// ledger_view({ fileId }): LedgerFileView                                     throws not_found | excel_layout | file_locked
+// ledger_send_preview({ fileId, txnIds: number[] }): LedgerSendPreview        // txnIds بترتيب التحديد
+// ledger_send({ fileId, txnIds: number[] }): { path: string; added: number; skippedDuplicates: number; sheets: string[] }
+//   txnIds تُكتب بترتيبها تماماً؛ لا ورقة لعملتها ⇒ تُتخطى (كما في notAllowed)؛ لا شيء للإضافة ⇒ validation
+// ledger_row_add({ fileId, sheet, input: LedgerRowInput }): LedgerRowRef
+// ledger_row_update({ fileId, row: LedgerRowRef, patch: LedgerRowInput }): LedgerRowRef   // يعيد البصمة الجديدة
+// ledger_rows_delete({ fileId, rows: LedgerRowRef[] }): { deleted: number }
+//   كل أوامر الكتابة: throws file_locked | excel_layout | ledger_full | ledger_changed | export_failed | not_found

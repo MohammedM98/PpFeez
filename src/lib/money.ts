@@ -23,9 +23,9 @@ export function formatMinor(minor: Minor, currency: Currency): string {
   return (negative ? '-' : '') + groupThousands(intPart) + frac;
 }
 
-/** 125000, "USD" -> "1,250.00 USD" */
+/** 125000, "USD" -> "USD 1,250.00": the code on the left of the number, as everywhere in the app (ق18) */
 export function formatAmount(minor: Minor, currency: Currency): string {
-  return `${formatMinor(minor, currency)} ${currency}`;
+  return `${currency} ${formatMinor(minor, currency)}`;
 }
 
 /** Signed form for ledgers: "+71.25" / "-50.00". */

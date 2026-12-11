@@ -6,7 +6,7 @@ import type {
   Transaction, TxnAction, TxnStatus, TxnType, CommissionMode, PayoutMethod, LedgerType, BackupFile, PayoutDetails,
 } from '@/lib/contract';
 
-export type TxnRow = Omit<Transaction, 'customer' | 'mailbox' | 'refundedBy' | 'allowedActions' | 'inCustomerExcel' | 'changedAfterExcel' | 'payout' | 'excelStatus'> & {
+export type TxnRow = Omit<Transaction, 'customer' | 'mailbox' | 'refundedBy' | 'allowedActions' | 'inCustomerExcel' | 'changedAfterExcel' | 'payout' | 'excelStatus' | 'ledgerFileIds'> & {
   customerId: number | null;
   mailboxId: number | null;
   refundHandled: boolean; // refund alert confirmed or dismissed

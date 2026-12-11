@@ -8,6 +8,7 @@ import type {
   Payout, PayoutPreparation, PayoutSelection, CustomerSummary, StatementFilter, StatementRow, PayoutRegisterRow, CustomerExcelFile, ExcelStart,
 } from '@/lib/contract';
 import { amountTextToMinor2, decimalsOf, formatMinor } from '@/lib/money';
+import { LEDGER_COMMANDS, handleLedger, ledgerFileIdsOf, resetLedger, setLedgerFault, type LedgerFault } from './ledger';
 import { creditDescription, halfUp, ltr, seed, type CustomerExcelRow, type Db, type LedgerRow, type PayoutRow, type TxnRow } from './db';
 
 let db: Db = seed();
@@ -21,11 +22,15 @@ function seedExcel() {
 }
 const daysAgoIso = (d: number) => new Date(Date.now() - d * 86_400_000).toISOString();
 seedExcel();
+const qs = new URLSearchParams(location.search);
+resetLedger(db, { none: qs.get('ledger') === 'none', fault: qs.get('ledgerFault') as LedgerFault });
 export function resetDb(next?: Partial<Db['status']>) {
   db = seed();
   seedExcel();
+  resetLedger(db, { none: qs.get('ledger') === 'none', fault: qs.get('ledgerFault') as LedgerFault });
   if (next) Object.assign(db.status, next);
 }
+export { setLedgerFault };
 export function getDb() {
   return db;
 }
@@ -88,6 +93,7 @@ function view(t: TxnRow): Transaction {
     inCustomerExcel: !!t.customerId && inExcel(t.customerId, 'txn', t.id),
     excelStatus: excelStatusOf(t.customerId, 'txn', t.id),
     changedAfterExcel: t.status !== 'approved' && Object.values(db.customerExcel).some((x) => x.items.some((i) => i.kind === 'txn' && i.id === t.id)),
+    ledgerFileIds: ledgerFileIdsOf(t.paypalTxnId),
   };
 }
 
@@ -168,6 +174,7 @@ function matches(t: TxnRow, f: Omit<TxnFilter, 'status'>) {
   if (f.needsFeeOnly && t.feeMinor !== null) return false;
   if (f.needsReviewOnly && !t.needsReview) return false;
   if (f.type && t.type !== f.type) return false;
+  if (f.notInLedgerFileId && ledgerFileIdsOf(t.paypalTxnId).includes(f.notInLedgerFileId)) return false;
   const day = t.occurredAt.slice(0, 10);
   if (f.period?.from && day < f.period.from) return false;
   if (f.period?.to && day > f.period.to) return false;
@@ -669,8 +676,7 @@ function excelPreview(customerId: number, items: CustomerExcelItemRef[], fileId?
       if (last && line.date < last) out.olderThanLastRow++;
     }
   }
-  // statement order, whatever the selection order (SPEC 6.8.3): by date, the day's transfers by their #
-  out.toAdd.sort((a, b) => (a.date !== b.date ? (a.date < b.date ? -1 : 1) : statementRank(a) - statementRank(b)));
+  // ق15 (docs/PLAN-excel-ledger.md): the order the owner picked them in, as it arrived
   return out;
 }
 
@@ -904,6 +910,7 @@ function addPulledTxns(n: number, mailboxId: number) {
 type Args = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export function handle(cmd: string, a: Args = {}): unknown {
+  if (LEDGER_COMMANDS.has(cmd)) return handleLedger(db, cmd, a);
   switch (cmd) {
     // app
     case 'app_status': return { ...db.status };
@@ -996,6 +1003,9 @@ export function handle(cmd: string, a: Args = {}): unknown {
       const x = fileRow(a.customerId, a.fileId);
       if (excelLocked) { excelLastError[a.customerId] = LOCKED; fail('file_locked', LOCKED.messageAr); }
       const missing = excelAllItems(a.customerId).filter((r) => !x.items.some((i) => i.kind === r.kind && i.id === r.id));
+      // «إرسال غير المُصدَّر» keeps statement order (ق15): by date, the day's transfers by their #
+      const dateOf = (r: CustomerExcelItemRef) => { const l = excelLine(a.customerId, r); return 'date' in l ? l.date : ''; };
+      missing.sort((p, q) => (dateOf(p) !== dateOf(q) ? (dateOf(p) < dateOf(q) ? -1 : 1) : statementRank(p) - statementRank(q)));
       const pendingBefore = x.items.filter((i) => i.status === 'pending').length;
       const r = excelAdd(a.customerId, missing, a.fileId);
       if (x === db.customerExcel[a.customerId]) flushPending(a.customerId);
@@ -1458,6 +1468,7 @@ export function handle(cmd: string, a: Args = {}): unknown {
     // plugins
     case 'plugin:dialog|open': {
       if (a.options?.directory) return 'D:\\Backups\\PpFeez';
+      if (String(a.options?.title ?? '').includes('الدفتر')) return 'D:\\PayPal\\November-Paypal11.xlsx';
       const xlsx = (a.options?.filters as { extensions: string[] }[] | undefined)?.some((f) => f.extensions.includes('xlsx'));
       return xlsx ? 'D:\\العملاء\\كشف حساب.xlsx' : 'D:\\Backups\\PpFeez\\ppfeez-2026-11-22-2310.db';
     }

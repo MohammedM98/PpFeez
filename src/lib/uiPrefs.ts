@@ -18,7 +18,7 @@ export type ColumnPrefs = {
 /** what a list screen shows: remembered per screen, and the content of a saved view */
 export type ScreenState = {
   tab?: string; currency?: string; mailboxId?: string; preset?: string; custom?: { from?: string; to?: string };
-  needsFeeOnly?: boolean; needsReviewOnly?: boolean; sort?: { column: string; direction: 'ascending' | 'descending' };
+  needsFeeOnly?: boolean; needsReviewOnly?: boolean; notInLedger?: boolean; fileId?: number; sheet?: string; show?: string; sort?: { column: string; direction: 'ascending' | 'descending' };
 };
 export type SavedView = { name: string; state: ScreenState; columns?: ColumnPrefs };
 

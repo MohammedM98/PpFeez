@@ -1,10 +1,11 @@
 // All interface text lives here (SPEC §2). Modern Standard Arabic, one register.
-import type { LedgerType, ParseStatus, PayoutMethod, PullRange, TxnStatus, TxnType } from './contract';
+import type { LedgerKind, LedgerMatch, LedgerStatus, LedgerType, ParseStatus, PayoutMethod, PullRange, TxnStatus, TxnType } from './contract';
 
 export const nav = {
   dashboard: 'لوحة التحكم',
   transactions: 'المعاملات',
   customers: 'العملاء',
+  ledger: 'الدفتر',
   emails: 'الرسائل',
   settings: 'الإعدادات',
   lock: 'قفل البرنامج',
@@ -93,3 +94,31 @@ export const holdHint = {
   pending_echeck: 'لا يُعتمد حتى تصل رسالة اكتمال الـ eCheck',
   on_hold: 'PayPal يحجز هذا المبلغ مؤقتاً',
 } as const;
+
+// ---- the Excel ledger (docs/PLAN-excel-ledger.md §7)
+export const ledgerKind: Record<LedgerKind, string> = { transfer: 'حوالة', payout: 'دفعة', sent: 'معاملة إرسال', carried: 'رصيد مُرحّل' };
+export const ledgerStatus: Record<LedgerStatus, string> = { completed: 'مكتملة', pending: 'قيد الانتظار', failed: 'فشل', refunded: 'مرجعة' };
+export const ledgerMatch: Record<LedgerMatch, string> = { matched: 'مطابق', unmatched: 'غير مطابق', unreviewed: 'غير مراجع' };
+
+export const ledgerText = {
+  title: 'دفتر Excel',
+  mine: 'ملفي',
+  inLedger: 'في الدفتر',
+  notInLedger: 'لم تُرسل إلى الدفتر',
+  send: 'إرسال إلى Excel',
+  linked: 'رُبط الدفتر',
+  created: 'أُنشئ الدفتر',
+  locked: 'الملف مفتوح في Excel. أغلقه ثم أعد المحاولة؛ لم يُكتب شيء.',
+  changed: 'الملف تغيّر في Excel — حُدّثت الصفحة',
+  cols: {
+    seq: '#', date: 'التاريخ', name: 'الاسم', kind: 'نوع الحركة', status: 'الحالة', full: 'المبلغ الكامل', value: 'قيمة التحويل',
+    commission: 'العمولة', net: 'الصافي', balance: 'الرصيد', match: 'المطابقة', notes: 'ملاحظات', paypal: 'رقم المعاملة', method: 'طريقة الدفع', network: 'الشبكة',
+  },
+};
+
+/** "صف واحد" / "صفان" / "3 صفوف" / "11 صفاً" */
+export function rowsLabel(n: number): string {
+  if (n === 1) return 'صف واحد';
+  if (n === 2) return 'صفان';
+  return n >= 3 && n <= 10 ? `${n} صفوف` : `${n} صفاً`;
+}

@@ -9,3 +9,6 @@ export function quietKey(e: KeyboardEvent): boolean {
   if (t?.closest('textarea, select, [contenteditable=true], [role=dialog], [role=alertdialog], [role=menu], [role=listbox]')) return true;
   return !!document.querySelector('[role=dialog][aria-modal=true]');
 }
+
+/** «إرسال المحدد إلى Excel» from the command palette reaches the list on screen through this event. */
+export const SEND_PICKED_EVENT = 'ppfeez:send-ledger';

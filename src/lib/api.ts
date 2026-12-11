@@ -11,13 +11,15 @@ import type {
   RawEmail, RawEmailSummary, ParseStatus, RefundAlert, Settings, Transaction, TxnCounts,
   TxnFilter, TxnListResult, TxnPreview, TxnSort, Currency, ExcelExportResult, PullRange,
   DeleteEffect, ResetScope, ResetPreview, Money, TxnSearchHit, CustomerExcel, CustomerExcelItemRef, CustomerExcelPreview,
-  CustomerSummary, StatementFilter, StatementRow, PayoutSelection, PayoutPreparation, PayoutDetails, Payout, Minor, CustomerExcelFile, ExcelStart, PayoutRegisterRow } from './contract';
+  CustomerSummary, StatementFilter, StatementRow, PayoutSelection, PayoutPreparation, PayoutDetails, Payout, Minor, CustomerExcelFile, ExcelStart, PayoutRegisterRow,
+  LedgerFile, LedgerFileView, LedgerSendPreview, LedgerRowInput, LedgerRowRef } from './contract';
 
 const KNOWN_CODES = new Set<ErrorCode>([
   'locked', 'wrong_password', 'too_many_attempts', 'not_found', 'validation', 'invalid_amount',
   'invalid_transition', 'fee_required', 'commission_exceeds_net', 'customer_inactive', 'duplicate',
   'already_reversed', 'has_dependents', 'imap_auth', 'imap_connect', 'imap_disabled', 'pull_running', 'invalid_range',
-  'backup_failed', 'restore_failed', 'not_deletable', 'confirm_mismatch', 'file_locked', 'no_export_path', 'excel_layout', 'export_failed', 'internal',
+  'backup_failed', 'restore_failed', 'not_deletable', 'confirm_mismatch', 'file_locked', 'no_export_path', 'excel_layout', 'export_failed',
+  'ledger_full', 'ledger_changed', 'internal',
 ]);
 
 export class ApiError extends Error implements AppError {
@@ -207,6 +209,23 @@ export const api = {
   /** the files a statement row was written to, oldest first (for its tooltip, fetched when it opens) */
   customerExcelItemFiles: (customerId: number, item: CustomerExcelItemRef) =>
     call<{ fileId: number; label: string | null; path: string; exportedAt: string }[]>('customer_excel_item_files', { customerId, item }),
+
+  // the Excel ledger (docs/PLAN-excel-ledger.md §4)
+  ledgerFiles: () => call<LedgerFile[]>('ledger_files'),
+  ledgerFileLink: (q: { path: string; label?: string; customerId?: number }) => call<LedgerFile>('ledger_file_link', q),
+  ledgerFileCreate: (q: { path: string; label?: string; customerId?: number; commissionBps: number; carryFromFileId?: number }) => call<LedgerFile>('ledger_file_create', q),
+  ledgerFileConvert: (fileId: number, path: string) => call<LedgerFile>('ledger_file_convert', { fileId, path }),
+  ledgerFileUpdate: (q: { fileId: number; label?: string; customerId?: number | null; isDefault?: boolean }) => call<LedgerFile>('ledger_file_update', q),
+  ledgerFileSetRate: (fileId: number, commissionBps: number) => call<LedgerFile>('ledger_file_set_rate', { fileId, commissionBps }),
+  ledgerFileRemove: (fileId: number) => call<null>('ledger_file_remove', { fileId }),
+  ledgerView: (fileId: number) => call<LedgerFileView>('ledger_view', { fileId }),
+  /** txnIds in the order the owner picked them: that is the order they are written (ق5) */
+  ledgerSendPreview: (fileId: number, txnIds: number[]) => call<LedgerSendPreview>('ledger_send_preview', { fileId, txnIds }),
+  ledgerSend: (fileId: number, txnIds: number[]) =>
+    call<{ path: string; added: number; skippedDuplicates: number; sheets: string[] }>('ledger_send', { fileId, txnIds }),
+  ledgerRowAdd: (fileId: number, sheet: string, input: LedgerRowInput) => call<LedgerRowRef>('ledger_row_add', { fileId, sheet, input }),
+  ledgerRowUpdate: (fileId: number, row: LedgerRowRef, patch: LedgerRowInput) => call<LedgerRowRef>('ledger_row_update', { fileId, row, patch }),
+  ledgerRowsDelete: (fileId: number, rows: LedgerRowRef[]) => call<{ deleted: number }>('ledger_rows_delete', { fileId, rows }),
 };
 
 export const events = {
@@ -224,6 +243,7 @@ export const native = {
   saveXlsx: (defaultPath: string) => saveDialog({ defaultPath, filters: [{ name: 'Excel', extensions: ['xlsx'] }] }),
   pickFolder: () => openDialog({ directory: true, multiple: false }) as Promise<string | null>,
   pickXlsx: () => openDialog({ multiple: false, filters: [{ name: 'Excel', extensions: ['xlsx'] }] }) as Promise<string | null>,
+  pickLedgerXlsx: () => openDialog({ title: 'اختر ملف الدفتر', multiple: false, filters: [{ name: 'Excel', extensions: ['xlsx'] }] }) as Promise<string | null>,
   pickBackupFile: () => openDialog({ multiple: false, filters: [{ name: 'PpFeez backup', extensions: ['db', 'sqlite', 'bak'] }] }) as Promise<string | null>,
   openUrl: (url: string) => openUrl(url),
 };
